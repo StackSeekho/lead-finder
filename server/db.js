@@ -161,6 +161,7 @@ await ensureColumn('leads', 'user_id', 'INT NOT NULL DEFAULT 1');
 await ensureColumn('leads', 'source_type', "VARCHAR(30) NOT NULL DEFAULT 'google'");
 await ensureColumn('leads', 'external_url', "VARCHAR(500) NOT NULL DEFAULT ''");
 await ensureColumn('leads', 'designation', "VARCHAR(200) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'fetched_at', "VARCHAR(40) NOT NULL DEFAULT ''");
 await ensureIndex('leads', 'leads_user_id', 'INDEX leads_user_id (user_id)');
 await ensureIndex('leads', 'leads_source_type', 'INDEX leads_source_type (source_type)');
 await ensureColumn('activities', 'user_id', 'INT NOT NULL DEFAULT 1');

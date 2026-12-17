@@ -132,6 +132,7 @@ export default function Search({ query }) {
         city: resultCity,
         area: resultArea,
         business_type: resultType,
+        fetched_at: result?.createdAt || '',
         label: labels[p.id] || (resultSource === 'google' ? '' : p.name),
       });
       setResult((res) => ({ ...res, saved: { ...res.saved, [p.id]: r.id } }));
@@ -264,7 +265,8 @@ export default function Search({ query }) {
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
             <p className="muted small" style={{ margin: 0 }}>
-              {result.places.length} {SOURCE_LIST.find((s) => s.id === resultSource)?.label} results for <strong>{resultType}</strong> in <strong>{where}</strong>.
+              {result.places.length} {SOURCE_LIST.find((s) => s.id === resultSource)?.label} results for <strong>{resultType}</strong> in <strong>{where}</strong>
+              {result.createdAt ? <> · Fetched {fmtDate(result.createdAt)}</> : null}.
               {result.demo && (
                 <> Showing sample demo records — <a href="#/settings">add your API key in Settings</a> for live results.</>
               )}

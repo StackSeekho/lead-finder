@@ -270,6 +270,7 @@ api.get('/search', async (req, res) => {
       keys: req.user._keys,
     });
     const saved = await savedMapFor(req.user.id, result.places);
+    const createdAt = now();
     const ins = await execute(
       `INSERT INTO search_runs (user_id, source, business_type, city, area, query_text, demo, next_token, result_count, results_json, created_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
@@ -284,12 +285,13 @@ api.get('/search', async (req, res) => {
         result.next || '',
         result.places.length,
         JSON.stringify(result.places),
-        now(),
+        createdAt,
       ]
     );
     res.json({
       ...result,
       runId: Number(ins.insertId),
+      createdAt,
       saved,
       portalLinks: directPortalLinks({ type, city, area }),
     });
@@ -319,6 +321,7 @@ api.get('/searches/:id', async (req, res) => {
   const saved = await savedMapFor(req.user.id, placesList);
   res.json({
     runId: run.id,
+    createdAt: run.created_at,
     source: run.source,
     type: run.business_type,
     city: run.city,
@@ -459,13 +462,13 @@ api.post('/leads', async (req, res) => {
     const sourceType = VALID_SOURCES.includes(b.source_type) ? b.source_type : 'google';
     const sourceLabel = SOURCE_META[sourceType]?.label || 'Google Maps';
     const r = await execute(
-      `INSERT INTO leads (user_id, place_id, source_type, external_url, designation, label, contact_name, phone, email, city, area, business_type, listings, personal_line, notes, source, status, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO leads (user_id, place_id, source_type, external_url, designation, label, contact_name, phone, email, city, area, business_type, listings, personal_line, notes, source, status, fetched_at, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         uid, b.place_id, sourceType, str(b.external_url, 500), str(b.designation, 200),
         str(b.label, 200), str(b.contact_name, 200), str(b.phone, 100), str(b.email, 255),
         str(b.city, 200), str(b.area, 200), str(b.business_type, 200),
-        '', '', '', sourceLabel, 'New', now(), now(),
+        '', '', '', sourceLabel, 'New', str(b.fetched_at, 40) || now(), now(), now(),
       ]
     );
     const id = Number(r.insertId);

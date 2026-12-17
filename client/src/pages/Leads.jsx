@@ -127,7 +127,7 @@ export default function Leads({ mode, query }) {
         <>
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Lead</th><th>Source</th><th>Where</th><th>Phone / email</th><th>Status</th><th>Last contacted</th><th>Message</th></tr></thead>
+              <thead><tr><th>Lead</th><th>Source</th><th>Where</th><th>Phone / email</th><th>Status</th><th>Shortlisted</th><th>Last contacted</th><th>Message</th></tr></thead>
               <tbody>
                 {leads.map((l) => {
                   const g = google.details[l.place_id];
@@ -150,7 +150,13 @@ export default function Leads({ mode, query }) {
                           {me.statuses.map((s) => <option key={s}>{s}</option>)}
                         </select>
                       </td>
-                      <td>{l.last_contacted_at ? fmtDate(l.last_contacted_at) : <span className="muted">never</span>}</td>
+                      <td className="small nowrap">
+                        <div>{fmtDate(l.created_at)}</div>
+                        {l.fetched_at && l.fetched_at !== l.created_at && (
+                          <div className="muted">Fetched {fmtDate(l.fetched_at)}</div>
+                        )}
+                      </td>
+                      <td className="small nowrap">{l.last_contacted_at ? fmtDate(l.last_contacted_at) : <span className="muted">never</span>}</td>
                       <td className="nowrap">
                         <MessageButtons lead={l} google={g} templates={templates} waId={waId} emId={emId}
                           onContacted={(r) => updateLead(l.id, { status: r.status, last_contacted_at: r.last_contacted_at })} />
