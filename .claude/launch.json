@@ -1,0 +1,24 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lead-finder-test",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "PORT=3100",
+        "DB_NAME=lead_finder_test",
+        "NODE_ENV=production",
+        "APP_SECRET=local-preview-only-7ffe1e887a5dc334a832abf17627b7ff",
+        "ADMIN_EMAILS=owner-1797535141575@example.test",
+        "PLATFORM_SMTP_HOST=127.0.0.1",
+        "PLATFORM_SMTP_PORT=2525",
+        "PLATFORM_SMTP_FROM=noreply@lf.test",
+        "PUBLIC_URL=http://localhost:3100",
+        "node",
+        "--disable-warning=ExperimentalWarning",
+        "server/index.js"
+      ],
+      "port": 3100
+    }
+  ]
+}

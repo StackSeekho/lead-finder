@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { SearchSelect } from '../shared.jsx';
 
+const resetToken = () => (/^#\/reset\?token=([a-f0-9]{64})/.exec(window.location.hash) || [])[1] || '';
+
 export default function PortalAuth({ me, onDone }) {
-  const [mode, setMode] = useState('signup'); // 'login' | 'signup'
+  const [mode, setMode] = useState(resetToken() ? 'reset' : 'signup'); // 'login' | 'signup' | 'forgot' | 'reset'
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -47,6 +50,37 @@ export default function PortalAuth({ me, onDone }) {
       onDone();
     } catch (err) {
       setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  const forgot = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.post('/forgot', { email });
+      setNotice(r.message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.post('/reset', { token: resetToken(), password });
+      window.history.replaceState(null, '', '#/');
+      setPassword('');
+      setNotice(r.message);
+      setMode('login');
+    } catch (err) {
+      setError(err.message);
+    } finally {
       setBusy(false);
     }
   };
@@ -111,7 +145,29 @@ export default function PortalAuth({ me, onDone }) {
           </div>
 
           {error && <div className="flash err">{error}</div>}
+          {notice && <div className="flash">{notice}</div>}
 
+          {mode === 'forgot' && (
+            <form onSubmit={forgot}>
+              <p className="muted small">Enter your account email and we'll send a link to choose a new password.</p>
+              <label>Work email
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+              </label>
+              <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</button>
+              <p className="small"><a href="#/" onClick={(e) => { e.preventDefault(); setMode('login'); setNotice(''); }}>&larr; Back to sign in</a></p>
+            </form>
+          )}
+
+          {mode === 'reset' && (
+            <form onSubmit={reset}>
+              <label>New password
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" />
+              </label>
+              <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
+            </form>
+          )}
+
+          {(mode === 'login' || mode === 'signup') && (
           <form onSubmit={submit}>
             {mode === 'signup' && (
               <>
@@ -136,8 +192,8 @@ export default function PortalAuth({ me, onDone }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={mode === 'signup' ? 6 : 1}
-                placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                minLength={mode === 'signup' ? 8 : 1}
+                placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
               />
             </label>
@@ -179,7 +235,13 @@ export default function PortalAuth({ me, onDone }) {
             <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>
               {busy ? 'Please wait…' : mode === 'signup' ? 'Create workspace & start finding leads' : 'Sign in to workspace'}
             </button>
+            {mode === 'login' && (
+              <p className="small" style={{ textAlign: 'center' }}>
+                <a href="#/" onClick={(e) => { e.preventDefault(); setMode('forgot'); setError(''); setNotice(''); }}>Forgot password?</a>
+              </p>
+            )}
           </form>
+          )}
         </div>
       </section>
     </div>

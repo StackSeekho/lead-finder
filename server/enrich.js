@@ -1,3 +1,5 @@
+import { safeFetch } from './netguard.js';
+
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PHONE_RE = /(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|0\d{2,4}[\s-]?\d{6,8}/g;
 const SKIP_EMAILS = ['example.com', 'sentry.io', 'wixpress.com', 'wordpress.com', 'schema.org'];
@@ -31,7 +33,7 @@ function extractContacts(html) {
 }
 
 async function fetchHtml(url) {
-  const res = await fetch(url, {
+  const res = await safeFetch(url, {
     headers: { 'User-Agent': 'LeadFinderBot/1.0 (+contact-enrichment)' },
     signal: AbortSignal.timeout(8000),
   });

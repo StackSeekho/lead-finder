@@ -162,10 +162,13 @@ await ensureColumn('leads', 'source_type', "VARCHAR(30) NOT NULL DEFAULT 'google
 await ensureColumn('leads', 'external_url', "VARCHAR(500) NOT NULL DEFAULT ''");
 await ensureColumn('leads', 'designation', "VARCHAR(200) NOT NULL DEFAULT ''");
 await ensureColumn('leads', 'fetched_at', "VARCHAR(40) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'next_followup_at', "VARCHAR(40) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'followup_note', "VARCHAR(500) NOT NULL DEFAULT ''");
 await ensureIndex('leads', 'leads_user_id', 'INDEX leads_user_id (user_id)');
 await ensureIndex('leads', 'leads_source_type', 'INDEX leads_source_type (source_type)');
 await ensureColumn('activities', 'user_id', 'INT NOT NULL DEFAULT 1');
 await ensureColumn('templates', 'user_id', 'INT NOT NULL DEFAULT 1');
+await ensureColumn('templates', 'active', 'TINYINT(1) NOT NULL DEFAULT 1');
 await ensureColumn('sessions', 'user_id', 'INT NOT NULL DEFAULT 1');
 
 await ensureColumn('users', 'places_api_key', "TEXT");
@@ -243,6 +246,173 @@ if (legacyPlaceIdx) {
   await execute('ALTER TABLE leads DROP INDEX place_id');
 }
 await ensureIndex('leads', 'leads_user_place', 'UNIQUE INDEX leads_user_place (user_id, place_id)');
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS usage_daily (
+    user_id INT NOT NULL,
+    day CHAR(10) NOT NULL,
+    kind VARCHAR(30) NOT NULL,
+    count INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day, kind)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+
+// ---------- outreach: automatic email + WhatsApp ----------
+await execute(`
+  CREATE TABLE IF NOT EXISTS outreach_settings (
+    user_id INT PRIMARY KEY,
+    enabled TINYINT(1) NOT NULL DEFAULT 0,
+    review_mode TINYINT(1) NOT NULL DEFAULT 1,
+    timezone VARCHAR(60) NOT NULL DEFAULT 'Asia/Kolkata',
+    window_start CHAR(5) NOT NULL DEFAULT '10:00',
+    window_end CHAR(5) NOT NULL DEFAULT '13:00',
+    email_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    email_daily_limit INT NOT NULL DEFAULT 40,
+    email_template_id INT,
+    email_followup_template_id INT,
+    whatsapp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    whatsapp_daily_limit INT NOT NULL DEFAULT 20,
+    whatsapp_template_id INT,
+    whatsapp_followup_template_id INT,
+    followup_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    followup_after_days INT NOT NULL DEFAULT 3,
+    notify_phone VARCHAR(30) NOT NULL DEFAULT '',
+    notify_daily_summary TINYINT(1) NOT NULL DEFAULT 1,
+    notify_replies TINYINT(1) NOT NULL DEFAULT 1,
+    smtp_host VARCHAR(255) NOT NULL DEFAULT '',
+    smtp_port INT NOT NULL DEFAULT 587,
+    smtp_secure TINYINT(1) NOT NULL DEFAULT 0,
+    smtp_user VARCHAR(255) NOT NULL DEFAULT '',
+    smtp_pass TEXT,
+    from_name VARCHAR(200) NOT NULL DEFAULT '',
+    from_email VARCHAR(255) NOT NULL DEFAULT '',
+    imap_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    imap_host VARCHAR(255) NOT NULL DEFAULT '',
+    imap_port INT NOT NULL DEFAULT 993,
+    imap_secure TINYINT(1) NOT NULL DEFAULT 1,
+    imap_user VARCHAR(255) NOT NULL DEFAULT '',
+    imap_pass TEXT,
+    imap_uidvalidity VARCHAR(40) NOT NULL DEFAULT '',
+    imap_last_uid BIGINT NOT NULL DEFAULT 0,
+    imap_checked_at VARCHAR(40),
+    imap_error TEXT,
+    wa_mode VARCHAR(20) NOT NULL DEFAULT 'none',
+    wa_cloud_phone_id VARCHAR(60) NOT NULL DEFAULT '',
+    wa_cloud_token TEXT,
+    wa_cloud_app_secret TEXT,
+    wa_cloud_verify_token VARCHAR(80) NOT NULL DEFAULT '',
+    wa_cloud_template VARCHAR(200) NOT NULL DEFAULT '',
+    wa_cloud_followup_template VARCHAR(200) NOT NULL DEFAULT '',
+    wa_cloud_notify_template VARCHAR(200) NOT NULL DEFAULT '',
+    wa_cloud_lang VARCHAR(20) NOT NULL DEFAULT 'en',
+    wa_cloud_params VARCHAR(200) NOT NULL DEFAULT 'name',
+    last_queue_date CHAR(10) NOT NULL DEFAULT '',
+    last_summary_date CHAR(10) NOT NULL DEFAULT '',
+    created_at VARCHAR(40) NOT NULL,
+    updated_at VARCHAR(40) NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS outreach_messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    lead_id INT NOT NULL,
+    channel VARCHAR(20) NOT NULL,
+    kind VARCHAR(20) NOT NULL DEFAULT 'initial',
+    status VARCHAR(20) NOT NULL,
+    template_id INT,
+    to_addr VARCHAR(255) NOT NULL DEFAULT '',
+    subject VARCHAR(500) NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    scheduled_at VARCHAR(40),
+    sent_at VARCHAR(40),
+    provider_id VARCHAR(255) NOT NULL DEFAULT '',
+    error TEXT,
+    created_at VARCHAR(40) NOT NULL,
+    updated_at VARCHAR(40) NOT NULL,
+    INDEX om_user_status (user_id, status, scheduled_at),
+    INDEX om_lead (lead_id),
+    INDEX om_provider (provider_id(120)),
+    CONSTRAINT fk_om_lead FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+
+await ensureColumn('outreach_messages', 'connection_id', 'INT');
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS whatsapp_connections (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    label VARCHAR(120) NOT NULL DEFAULT '',
+    mode VARCHAR(20) NOT NULL,
+    enabled TINYINT(1) NOT NULL DEFAULT 1,
+    is_default TINYINT(1) NOT NULL DEFAULT 0,
+    cities TEXT NOT NULL,
+    industries TEXT NOT NULL,
+    daily_limit INT NOT NULL DEFAULT 20,
+    session_key VARCHAR(80) NOT NULL DEFAULT '',
+    phone_number VARCHAR(40) NOT NULL DEFAULT '',
+    cloud_phone_id VARCHAR(60) NOT NULL DEFAULT '',
+    cloud_token TEXT NOT NULL,
+    cloud_app_secret TEXT NOT NULL,
+    cloud_verify_token VARCHAR(80) NOT NULL DEFAULT '',
+    cloud_template VARCHAR(200) NOT NULL DEFAULT '',
+    cloud_followup_template VARCHAR(200) NOT NULL DEFAULT '',
+    cloud_notify_template VARCHAR(200) NOT NULL DEFAULT '',
+    cloud_lang VARCHAR(20) NOT NULL DEFAULT 'en',
+    cloud_params VARCHAR(255) NOT NULL DEFAULT 'name',
+    created_at VARCHAR(40) NOT NULL,
+    updated_at VARCHAR(40) NOT NULL,
+    INDEX wc_user_id (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS suppression_list (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    value VARCHAR(255) NOT NULL,
+    reason VARCHAR(200) NOT NULL DEFAULT '',
+    created_at VARCHAR(40) NOT NULL,
+    UNIQUE INDEX suppression_user_value (user_id, value)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+
+await ensureColumn('leads', 'replied_at', 'VARCHAR(40)');
+await ensureColumn('leads', 'opted_out', 'TINYINT(1) NOT NULL DEFAULT 0');
+await ensureColumn('automation_rules', 'run_time', "CHAR(5) NOT NULL DEFAULT '08:00'");
+
+// ---------- lead quality, duplicates, AI, webhooks, password reset ----------
+await ensureColumn('leads', 'phone_norm', "VARCHAR(20) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'domain', "VARCHAR(255) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'score', 'INT NOT NULL DEFAULT 0');
+await ensureColumn('leads', 'flags', "VARCHAR(200) NOT NULL DEFAULT ''");
+await ensureColumn('leads', 'email_status', "VARCHAR(20) NOT NULL DEFAULT ''");
+await ensureIndex('leads', 'leads_user_phone', 'INDEX leads_user_phone (user_id, phone_norm)');
+await ensureIndex('leads', 'leads_user_domain', 'INDEX leads_user_domain (user_id, domain)');
+await ensureColumn('automation_rules', 'areas', 'TEXT');
+await ensureColumn('automation_rules', 'areas_per_run', 'INT NOT NULL DEFAULT 3');
+await ensureColumn('automation_rules', 'area_cursor', 'INT NOT NULL DEFAULT 0');
+await ensureColumn('automation_rules', 'ai_personal_line', 'TINYINT(1) NOT NULL DEFAULT 0');
+await ensureColumn('automation_runs', 'areas_scanned', "VARCHAR(500) NOT NULL DEFAULT ''");
+await ensureColumn('users', 'booking_link', "VARCHAR(500) NOT NULL DEFAULT ''");
+await ensureColumn('users', 'ai_pitch', 'TEXT');
+await ensureColumn('users', 'anthropic_api_key', 'TEXT');
+await ensureColumn('users', 'webhook_url', "VARCHAR(500) NOT NULL DEFAULT ''");
+await ensureColumn('users', 'webhook_secret', "VARCHAR(80) NOT NULL DEFAULT ''");
+await ensureColumn('users', 'avatar_url', 'MEDIUMTEXT');
+await ensureColumn('users', 'theme', "VARCHAR(30) NOT NULL DEFAULT 'purple'");
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash CHAR(64) PRIMARY KEY,
+    user_id INT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    used TINYINT(1) NOT NULL DEFAULT 0,
+    INDEX password_resets_user (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
 
 export const now = () => new Date().toISOString();
 

@@ -15,8 +15,43 @@ const bool = (k, d) => {
   return ['1', 'true', 'yes', 'on'].includes(v);
 };
 
+const DEFAULT_SECRET = 'lead-finder-dev-secret-change-in-prod';
+const appSecret = env('APP_SECRET', DEFAULT_SECRET);
+if (process.env.NODE_ENV === 'production' && (appSecret === DEFAULT_SECRET || appSecret.length < 32)) {
+  console.error('APP_SECRET must be set in .env to a random string of 32+ characters before running in production.');
+  console.error('Make one with:  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"');
+  process.exit(1);
+}
+if (appSecret === DEFAULT_SECRET) {
+  console.warn('Warning: APP_SECRET is not set. Saved API keys and passwords use a built-in key. Set it in .env.');
+}
+
+const int = (k, d) => {
+  const n = parseInt(env(k, String(d)), 10);
+  return Number.isFinite(n) ? n : d;
+};
+
 export const config = {
-  appSecret: env('APP_SECRET', 'lead-finder-dev-secret-change-in-prod'),
+  appSecret,
+  publicUrl: env('PUBLIC_URL').replace(/\/+$/, ''),
+  // Daily limits for tenants who use the platform's own API keys instead of their own.
+  platformLimits: {
+    search: Math.max(0, int('PLATFORM_DAILY_SEARCHES', 30)),
+    details: Math.max(0, int('PLATFORM_DAILY_DETAILS', 300)),
+    hunter: Math.max(0, int('PLATFORM_DAILY_HUNTER', 20)),
+    ai: Math.max(0, int('PLATFORM_DAILY_AI', 20)),
+  },
+  anthropicApiKey: env('ANTHROPIC_API_KEY'),
+  adminEmails: env('ADMIN_EMAILS').toLowerCase().split(',').map((e) => e.trim()).filter(Boolean),
+  // Platform mail server for password resets (separate from each tenant's own SMTP).
+  platformSmtp: {
+    host: env('PLATFORM_SMTP_HOST'),
+    port: int('PLATFORM_SMTP_PORT', 587),
+    secure: bool('PLATFORM_SMTP_SECURE', false),
+    user: env('PLATFORM_SMTP_USER'),
+    pass: env('PLATFORM_SMTP_PASS'),
+    from: env('PLATFORM_SMTP_FROM'),
+  },
   placesApiKey: env('PLACES_API_KEY'),
   serperApiKey: env('SERPER_API_KEY'),
   apolloApiKey: env('APOLLO_API_KEY'),

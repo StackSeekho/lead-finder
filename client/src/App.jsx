@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppCtx } from './ctx.js';
 import { api } from './api.js';
 import { useRoute } from './router.js';
@@ -6,9 +6,15 @@ import PortalAuth from './pages/PortalAuth.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Search from './pages/Search.jsx';
 import Leads from './pages/Leads.jsx';
+import Followups from './pages/Followups.jsx';
 import Lead from './pages/Lead.jsx';
 import Templates from './pages/Templates.jsx';
 import Automation from './pages/Automation.jsx';
+import Outreach from './pages/Outreach.jsx';
+import Pipeline from './pages/Pipeline.jsx';
+import Analytics from './pages/Analytics.jsx';
+import Import from './pages/Import.jsx';
+import Admin from './pages/Admin.jsx';
 import Settings from './pages/Settings.jsx';
 
 const Icon = ({ d }) => (
@@ -21,6 +27,8 @@ export default function App() {
   const [me, setMe] = useState(null);
   const [error, setError] = useState('');
   const [navOpen, setNavOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
   const route = useRoute();
 
   const load = useCallback(() => {
@@ -36,7 +44,23 @@ export default function App() {
 
   useEffect(() => {
     setNavOpen(false);
-  }, [route.path]);
+    setProfileOpen(false);
+  }, [route.path, route.query?.tab]);
+
+  useEffect(() => {
+    const t = me?.user?.theme || localStorage.getItem('lf_theme') || 'purple';
+    document.documentElement.dataset.theme = t;
+    if (me?.user?.theme) localStorage.setItem('lf_theme', me.user.theme);
+  }, [me?.user?.theme]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDoc = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [profileOpen]);
 
   if (error) return <main><div className="flash err">Could not reach the server: {error}</div></main>;
   if (!me) return <main className="center muted">Loading workspace…</main>;
@@ -52,10 +76,15 @@ export default function App() {
   if (p.startsWith('/lead/')) page = <Lead id={p.slice(6)} key={p} />;
   else if (p === '/search') page = <Search query={route.query} />;
   else if (p === '/leads') page = <Leads mode="leads" query={route.query} />;
-  else if (p === '/followups') page = <Leads mode="followups" query={route.query} />;
+  else if (p === '/followups') page = <Followups query={route.query} />;
   else if (p === '/templates') page = <Templates query={route.query} />;
   else if (p === '/automation') page = <Automation />;
-  else if (p === '/settings') page = <Settings onSaved={load} />;
+  else if (p === '/outreach') page = <Outreach />;
+  else if (p === '/pipeline') page = <Pipeline />;
+  else if (p === '/analytics') page = <Analytics />;
+  else if (p === '/import') page = <Import />;
+  else if (p === '/admin' && me.isAdmin) page = <Admin />;
+  else if (p === '/settings') page = <Settings query={route.query} onSaved={load} />;
   else page = <Dashboard />;
 
   const on = (paths) => (paths.some((x) => p === x || (x !== '/' && p.startsWith(x + '/'))) ? 'on' : '');
@@ -89,6 +118,11 @@ export default function App() {
             <a href="#/leads" className={`nav-item ${on(['/leads', '/lead'])}`}>
               <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
               <span>Leads</span>
+              {me.counts?.leads > 0 && <span className="nav-badge">{me.counts.leads}</span>}
+            </a>
+            <a href="#/pipeline" className={`nav-item ${on(['/pipeline'])}`}>
+              <Icon d="M3 3h5v18H3zM10 3h5v12h-5zM17 3h4v8h-4z" />
+              <span>Pipeline</span>
             </a>
             <a href="#/followups" className={`nav-item ${on(['/followups'])}`}>
               <Icon d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
@@ -102,6 +136,20 @@ export default function App() {
               <Icon d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
               <span>Automation</span>
             </a>
+            <a href="#/outreach" className={`nav-item ${on(['/outreach'])}`}>
+              <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+              <span>Outreach</span>
+            </a>
+            <a href="#/analytics" className={`nav-item ${on(['/analytics'])}`}>
+              <Icon d="M3 3v18h18M7 15l4-4 3 3 5-6" />
+              <span>Analytics</span>
+            </a>
+            {me.isAdmin && (
+              <a href="#/admin" className={`nav-item ${on(['/admin'])}`}>
+                <Icon d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z" />
+                <span>Admin</span>
+              </a>
+            )}
             <a href="#/settings" className={`nav-item ${on(['/settings'])}`}>
               <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-1.5a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
               <span>Settings</span>
@@ -110,7 +158,9 @@ export default function App() {
 
           <div className="sidebar-foot">
             <div className="user-chip">
-              <div className="avatar">{initials}</div>
+              <div className="avatar">
+                {me.user?.avatar_url ? <img src={me.user.avatar_url} alt={me.user?.name || 'Profile'} /> : initials}
+              </div>
               <div className="user-meta">
                 <strong>{me.user?.name}</strong>
                 <span>{me.user?.email}</span>
@@ -127,9 +177,75 @@ export default function App() {
               {navOpen ? 'Close' : 'Menu'}
             </button>
           </div>
+          <div className="topbar">
+            <div className="topbar-meta">
+              <span className="topbar-pill">{me.industries?.find((i) => i.id === me.settings.industry)?.name || 'Workspace'}</span>
+              <span>Target: <strong>{me.settings.defaultBusinessType}</strong> · {me.settings.defaultCity}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <a className="icon-btn" href="#/leads" title="Search leads">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
+              </a>
+              <a className="icon-btn" href="#/followups" title="Follow-ups due">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></svg>
+                {me.counts?.followups > 0 && <span className="bell-dot">{me.counts.followups}</span>}
+              </a>
+              <a className="btn small primary" href="#/lead/new">+ Add Lead</a>
+              <div className="profile-menu" ref={profileRef}>
+                <button
+                  type="button"
+                  className="profile-trigger"
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-expanded={profileOpen}
+                  aria-haspopup="menu"
+                  title={me.user?.name || 'Account'}
+                >
+                  <div className="avatar">
+                    {me.user?.avatar_url ? <img src={me.user.avatar_url} alt={me.user?.name || 'Profile'} /> : initials}
+                  </div>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                {profileOpen && (
+                  <div className="profile-dropdown" role="menu">
+                    <div className="profile-dd-head">
+                      <div className="avatar">
+                        {me.user?.avatar_url ? <img src={me.user.avatar_url} alt={me.user?.name || 'Profile'} /> : initials}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="profile-dd-name">{me.user?.name}</div>
+                        <div className="profile-dd-email">{me.user?.email}</div>
+                      </div>
+                    </div>
+                    <a href="#/settings?tab=profile" className="profile-dd-item" role="menuitem" onClick={() => setProfileOpen(false)}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+                      </svg>
+                      Profile
+                    </a>
+                    <a href="#/settings" className="profile-dd-item" role="menuitem" onClick={() => setProfileOpen(false)}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                      </svg>
+                      Settings
+                    </a>
+                    <div className="profile-dd-sep" />
+                    <button type="button" className="profile-dd-item danger" role="menuitem" onClick={logout}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
+                      </svg>
+                      Log out
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
           {me.demo && (
             <div className="demo">
-              Demo mode active: <a href="#/settings">add your Google Maps, Serper, or Apollo API keys in Settings</a> for live results.
+              Demo mode active: <a href="#/settings?tab=keys">add your Google Maps, Serper, or Apollo API keys in Settings</a> for live results.
             </div>
           )}
           <main>{page}</main>

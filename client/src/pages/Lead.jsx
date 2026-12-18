@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { AppCtx } from '../ctx.js';
 import { go } from '../router.js';
 import { fmtDate, safeUrl } from '../messaging.js';
+import { ScorePill } from './Search.jsx';
 import { Attribution, MessageButtons, TemplatePicker, defaultTemplate, useGoogleDetails, useTemplates } from '../shared.jsx';
 
 const FIELDS = ['label', 'contact_name', 'designation', 'phone', 'email', 'city', 'area', 'business_type', 'external_url', 'listings', 'personal_line', 'notes', 'source', 'status'];
@@ -16,6 +17,7 @@ export default function Lead({ id }) {
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
   const [enriching, setEnriching] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [note, setNote] = useState('');
   const templates = useTemplates();
   const [waId, setWaId] = useState(0);
@@ -98,6 +100,22 @@ export default function Lead({ id }) {
     }
   };
 
+  const aiLine = async () => {
+    setAiBusy(true);
+    setFlash('');
+    setError('');
+    try {
+      const r = await api.post(`/leads/${id}/ai-line`);
+      setForm((f) => ({ ...f, personal_line: r.line }));
+      setFlash('Personal line written and saved. Edit it if you like.');
+      api.get('/leads/' + id).then((x) => setActs(x.activities)).catch(() => {});
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const field = (name, label, hint, type = 'text') => (
     <label>{label}{hint && <> <span className="muted small">{hint}</span></>}
       {type === 'textarea'
@@ -111,7 +129,14 @@ export default function Lead({ id }) {
   return (
     <>
       <p><a href="#/leads">&larr; All leads</a></p>
-      <h1>{title}</h1>
+      <h1>{title} {!isNew && <ScorePill score={lead.score || 0} />}</h1>
+      {!isNew && (lead.flags || lead.email_status) && (
+        <p className="small" style={{ marginTop: -6 }}>
+          {(lead.flags || '').split(',').filter(Boolean).map((f) => <span key={f} className="tag" style={{ marginLeft: 0, marginRight: 4 }}>{me.flagLabels?.[f] || f}</span>)}
+          {lead.email_status === 'invalid' && <span className="tag warn">Email domain can't receive mail</span>}
+          {lead.email_status === 'valid' && <span className="tag">Email domain OK</span>}
+        </p>
+      )}
       {flash && <div className="flash">{flash}</div>}
       <div className="grid">
         <form className="card" onSubmit={save}>
@@ -133,6 +158,13 @@ export default function Lead({ id }) {
           </div>
           {field('listings', 'Listings / projects', 'what they sell, e.g. 3BHK in Sector 82', 'textarea')}
           {field('personal_line', 'Personal line', 'used for {personal_line} in messages', 'textarea')}
+          {!isNew && (
+            <p style={{ marginTop: -6 }}>
+              <button type="button" className="btn small" disabled={aiBusy} onClick={aiLine}>
+                {aiBusy ? 'Reading their website…' : form.personal_line ? 'Rewrite with AI' : 'Write with AI'}
+              </button>
+            </p>
+          )}
           {field('notes', 'Notes', '', 'textarea')}
           {field('external_url', 'Website / profile URL', 'used for automatic email & phone enrichment', 'url')}
           {field('source', 'Source', 'e.g. Google Places search, referral, event')}

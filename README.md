@@ -28,9 +28,56 @@ the React app. The only runtime dependency is Express.
 - **CSV export** of your list (respects the current filters), ready to import into Go Pipely.
 - **Login** with a single admin password, so it is safe to put on a public server.
 
-What it does **not** do, on purpose: no bulk or automatic sending, and no scraping of Google
-Maps, 99acres, MagicBricks or any other site. Bulk messaging people who never asked gets
-WhatsApp numbers banned fast and breaks Google's and WhatsApp's terms.
+- **Automatic outreach** (Outreach page): every day at the start of your sending window, new
+  leads that were never contacted get an email (over your own SMTP) and a WhatsApp message,
+  spread out over the window with random gaps. One follow-up goes out after N days with no
+  reply. Optional review mode: you approve the day's queue first.
+- **Reply detection**: email replies are found over IMAP every 5 minutes (matched by
+  Message-ID, then by sender). WhatsApp replies arrive through the linked phone or Meta's
+  webhook. A reply marks the lead Replied, cancels pending messages and notifies you on
+  WhatsApp. "STOP" or "unsubscribe" puts the lead on the do-not-contact list.
+- **Owner notifications**: a daily report ("Emails sent: 14, WhatsApp sent: 11, Replies: 2")
+  30 minutes after the window, and an alert for each reply. If WhatsApp isn't set up, these
+  go to your login email.
+
+### WhatsApp: two modes per workspace
+
+| | Official Cloud API | Personal WhatsApp (QR) |
+|---|---|---|
+| Number | A business number not on the WhatsApp app | Your own WhatsApp, linked like WhatsApp Web |
+| Messages to leads | Meta-approved templates only | Any text from your template |
+| Cost | Meta's per-message price | Free |
+| Risk | Stable, official | **Unofficial; cold messages can get the number banned** |
+| Daily cap in the app | 1,000 | 30, at least 3 minutes apart |
+| Replies | Webhook: set `PUBLIC_URL`, paste the callback URL and verify token into Meta, add the app secret | Read from the linked phone |
+
+Personal WhatsApp login data is kept in `data/wa-sessions/` (not in git). Back it up with the
+database, or tenants will need to scan the QR again.
+
+### Email tips
+
+Gmail needs an App password. Gmail allows about 500 emails a day and Workspace about 2,000;
+for cold email use a separate domain with SPF, DKIM and DMARC, and start at 20–30 a day.
+
+## More features
+
+- **Duplicate check.** A lead with the same phone (last 10 digits), email or website domain as one you
+  already have is not saved twice: not from Search, Auto-Pilot, CSV import or by hand.
+- **Lead score and quality filters.** Each lead gets a 0–100 score (phone, email, website, rating, reviews).
+  Filters like *No website*, *Rating under 4* and *Under 20 reviews* find businesses that need what you sell.
+- **Email check.** Before an automatic email, the email's domain is checked for a mail server (MX).
+  Leads with a dead domain are marked *Bad email* and skipped, which protects your sender reputation.
+- **AI personal line.** With an Anthropic API key (yours in Settings, or the platform's `ANTHROPIC_API_KEY`
+  with a daily limit per workspace), Claude reads the lead's website and writes one opening line for
+  `{personal_line}`. Uses `claude-opus-5-5`; if Claude declines a request, the API retries it on another
+  model by itself (server-side fallback).
+- **Locality sweep.** List many localities in Auto-Pilot; each run searches the next few, so a big city
+  gives far more than one search's 60 results.
+- **Pipeline board, Analytics** (reply rate by source and template), **CSV import**, **webhooks**
+  (lead.created, lead.replied, lead.opted_out, lead.status_changed; signed with `X-LF-Signature`),
+  **`{booking_link}`**, `{business}` and `{company}` placeholders, a setup checklist on the Overview page.
+- **Forgot password** needs `PLATFORM_SMTP_*` (the portal's own mailbox) and `PUBLIC_URL`.
+- **Platform admin page** for emails listed in `ADMIN_EMAILS`: every workspace, its usage and setup.
 
 ## How Google data is handled
 
@@ -138,6 +185,14 @@ After uploading a new version: `npm install --omit=dev` and `pm2 restart lead-fi
 
 Keep `HOST=127.0.0.1` so the app is only reachable through CloudPanel's Nginx with SSL.
 
+Set `APP_SECRET` (32+ random characters) in `.env`: the app refuses to start in production
+without it, because it encrypts every saved API key and SMTP/IMAP/WhatsApp password. Keys
+saved before you set it keep working. Set `PUBLIC_URL=https://leads.yourdomain.com` for the
+WhatsApp webhook.
+
+Run **one** app process (PM2 fork mode, not cluster): personal WhatsApp connections live in
+the process.
+
 ## Backups
 
 Everything you save lives in `data/leads.sqlite`. Copy that file to back up (stop the app
@@ -150,12 +205,17 @@ seeded again on the next start.
 .env.example            copy to .env
 server/index.js         Express app: API routes, serves the React build
 server/places.js        Google Places API (New) client + demo data
-server/db.js            SQLite tables and seeded templates
+server/db.js            MySQL tables and seeded templates
+server/leads-core.js    duplicate check, lead score, email check, webhooks
+server/ai.js            AI personal line (Claude API)
+server/features-routes.js  password reset, import, pipeline, analytics, admin
+server/outreach*.js     automatic email/WhatsApp, replies, daily summary
+server/mailer.js, whatsapp.js, scheduler.js
 server/auth.js          login sessions and request checks
 client/src/             React app (pages/, shared.jsx, messaging.js)
 client/dist/            built React app (made by npm run build)
 scripts/hash-password.js
-data/                   SQLite database (created on first run)
+data/wa-sessions/       linked personal WhatsApp sessions (keep private, back up)
 ```
 
 ## Good habits for outreach

@@ -71,7 +71,7 @@ export function MessageButtons({ lead, google, templates, waId, emId, onContacte
     const t = templates.find((x) => x.id === waId);
     if (!t) return alert('Add a WhatsApp template first.');
     const phone = lead.phone || google?.phoneIntl || google?.phone;
-    const link = waLink(phone, fillTemplate(t.body, lead, google, me.settings.myName));
+    const link = waLink(phone, fillTemplate(t.body, lead, google, me.settings.myName, me.settings));
     if (!link) {
       return alert(lead.place_id && !google
         ? 'Load the Google details first, or type a phone number on the lead page.'
@@ -85,8 +85,8 @@ export function MessageButtons({ lead, google, templates, waId, emId, onContacte
     const t = templates.find((x) => x.id === emId);
     if (!t) return alert('Add an email template first.');
     if (!lead.email) return alert('Add an email address on the lead page first.');
-    window.location.href = mailLink(lead.email, fillTemplate(t.subject, lead, google, me.settings.myName),
-      fillTemplate(t.body, lead, google, me.settings.myName));
+    window.location.href = mailLink(lead.email, fillTemplate(t.subject, lead, google, me.settings.myName, me.settings),
+      fillTemplate(t.body, lead, google, me.settings.myName, me.settings));
     logContact('email', t.id);
   };
 

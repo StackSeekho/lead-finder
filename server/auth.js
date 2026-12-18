@@ -22,8 +22,8 @@ export async function getSessionUser(req) {
   const row = await queryOne(
     `SELECT u.id, u.name, u.email, u.company_name, u.industry, u.business_type,
             u.target_city, u.target_area, u.followup_days, u.auto_load_details,
-            u.page_size, u.created_at,
-            u.places_api_key, u.serper_api_key, u.apollo_api_key, u.hunter_api_key
+            u.page_size, u.created_at, u.avatar_url, u.theme,
+            u.places_api_key, u.serper_api_key, u.apollo_api_key, u.hunter_api_key, u.anthropic_api_key, u.booking_link
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token = ? AND s.expires_at > ?`,
@@ -36,6 +36,7 @@ export async function getSessionUser(req) {
     serper: decryptSecret(row.serper_api_key),
     apollo: decryptSecret(row.apollo_api_key),
     hunter: decryptSecret(row.hunter_api_key),
+    anthropic: decryptSecret(row.anthropic_api_key),
   };
 
   const integrations = {
@@ -43,9 +44,10 @@ export async function getSessionUser(req) {
     serper: { set: Boolean(userKeys.serper), preview: maskSecret(userKeys.serper), platform: Boolean(config.serperApiKey) },
     apollo: { set: Boolean(userKeys.apollo), preview: maskSecret(userKeys.apollo), platform: Boolean(config.apolloApiKey) },
     hunter: { set: Boolean(userKeys.hunter), preview: maskSecret(userKeys.hunter), platform: Boolean(config.hunterApiKey) },
+    anthropic: { set: Boolean(userKeys.anthropic), preview: maskSecret(userKeys.anthropic), platform: Boolean(config.anthropicApiKey) },
   };
 
-  const { places_api_key, serper_api_key, apollo_api_key, hunter_api_key, ...safeUser } = row;
+  const { places_api_key, serper_api_key, apollo_api_key, hunter_api_key, anthropic_api_key, ...safeUser } = row;
   return { ...safeUser, integrations, _keys: userKeys };
 }
 
