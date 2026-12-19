@@ -4,8 +4,62 @@ import { SearchSelect } from '../shared.jsx';
 
 const resetToken = () => (/^#\/reset\?token=([a-f0-9]{64})/.exec(window.location.hash) || [])[1] || '';
 
+const FEATURES = [
+  {
+    title: 'Multi-Source Lead Discovery',
+    desc: 'Find business leads from Google Maps, IndiaMART, TradeIndia, Justdial and LinkedIn.',
+    bg: '#f3e8ff',
+    color: '#7c3aed',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg>,
+  },
+  {
+    title: 'Auto-Pilot Lead Generation',
+    desc: 'Automate lead discovery, data enrichment and lead saving on a schedule.',
+    bg: '#ede9fe',
+    color: '#6d28d9',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>,
+  },
+  {
+    title: 'WhatsApp & Email Outreach',
+    desc: 'Send personalized messages, follow-ups and nurture leads automatically.',
+    bg: '#dcfce7',
+    color: '#16a34a',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>,
+  },
+  {
+    title: 'Sales Pipeline & Follow-ups',
+    desc: 'Manage leads in a visual pipeline and never miss a follow-up.',
+    bg: '#f3e8ff',
+    color: '#7c3aed',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="5" height="18" rx="1" /><rect x="10" y="3" width="5" height="12" rx="1" /><rect x="17" y="3" width="4" height="8" rx="1" /></svg>,
+  },
+  {
+    title: 'Analytics & Reports',
+    desc: 'Track performance, reply rates and conversions to grow faster.',
+    bg: '#dbeafe',
+    color: '#2563eb',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>,
+  },
+  {
+    title: 'Team & Workspace',
+    desc: 'Work with your team, set roles and permissions, and manage access with ease.',
+    bg: '#ede9fe',
+    color: '#6d28d9',
+    icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>,
+  },
+];
+
+const STEPS = [
+  { n: 1, title: 'Set Your Target', desc: 'Choose industry, city and lead sources.', icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg> },
+  { n: 2, title: 'Discover Leads', desc: 'Automatically find and enrich qualified leads.', icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg> },
+  { n: 3, title: 'Send Outreach', desc: 'Reach out via WhatsApp and email with templates.', icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg> },
+  { n: 4, title: 'Track & Convert', desc: 'Manage, follow up and turn leads into business.', icon: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg> },
+];
+
 export default function PortalAuth({ me, onDone }) {
-  const [mode, setMode] = useState(resetToken() ? 'reset' : 'signup'); // 'login' | 'signup' | 'forgot' | 'reset'
+  const initialToken = resetToken();
+  const [authOpen, setAuthOpen] = useState(Boolean(initialToken));
+  const [mode, setMode] = useState(initialToken ? 'reset' : 'signup'); // 'login' | 'signup' | 'forgot' | 'reset'
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -17,6 +71,21 @@ export default function PortalAuth({ me, onDone }) {
   const [industry, setIndustry] = useState(me.industries?.[0]?.id || 'real-estate');
   const [businessType, setBusinessType] = useState(me.industries?.[0]?.defaultType || 'real estate agent');
   const [targetCity, setTargetCity] = useState(me.settings?.defaultCity || 'Gurgaon');
+  const [newsEmail, setNewsEmail] = useState('');
+  const [newsMsg, setNewsMsg] = useState('');
+
+  const scrollTo = (id) => (e) => {
+    e.preventDefault();
+    if (id === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+    else document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const openAuth = (m) => {
+    setMode(m);
+    setError('');
+    setNotice('');
+    setAuthOpen(true);
+  };
 
   const onIndustryChange = (id) => {
     setIndustry(id);
@@ -86,164 +155,455 @@ export default function PortalAuth({ me, onDone }) {
   };
 
   return (
-    <div className="portal-wrap">
-      <header className="portal-nav">
-        <div className="brand-row" style={{ border: 0, padding: 0, margin: 0 }}>
-          <div className="brand-mark">LF</div>
-          <div className="brand-text">
-            <strong>Lead Finder</strong>
-            <span>Multi-industry B2B Lead Portal</span>
+    <div className="lp-page">
+      <header className="lp-nav">
+        <div className="lp-nav-inner">
+          <div className="brand-row" style={{ border: 0, padding: 0, margin: 0 }}>
+            <div className="brand-mark" style={{ background: 'linear-gradient(135deg, #7c3aed, #5b21b6)' }}>LF</div>
+            <div className="brand-text">
+              <strong style={{ color: '#0f172a', fontSize: 16 }}>Lead Finder</strong>
+            </div>
           </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn small" onClick={() => { setMode('login'); setError(''); }}>Sign in</button>
-          <button type="button" className="btn small primary" onClick={() => { setMode('signup'); setError(''); }}>Create workspace</button>
+
+          <nav className="lp-links" aria-label="Primary">
+            <a href="#top" className="on" onClick={scrollTo('top')}>Home</a>
+            <a href="#features" onClick={scrollTo('features')}>Features</a>
+            <a href="#industries" onClick={scrollTo('industries')}>Solutions</a>
+            <a href="#pricing" onClick={scrollTo('pricing')}>Pricing</a>
+            <a href="#features" onClick={scrollTo('features')}>Integrations</a>
+            <a href="#how-it-works" onClick={scrollTo('how-it-works')}>How It Works</a>
+          </nav>
+
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="btn small" onClick={() => openAuth('login')}>Sign in</button>
+            <button type="button" className="btn small primary" style={{ background: 'linear-gradient(135deg, #7c3aed, #6d28d9)', borderColor: '#6d28d9' }} onClick={() => openAuth('signup')}>Create Workspace</button>
+          </div>
         </div>
       </header>
 
-      <section className="portal-hero">
-        <div className="portal-copy">
-          <span className="eyebrow">Built for Indian B2B &amp; Local Teams</span>
-          <h1>Discover qualified leads across industries, without the spreadsheet chaos.</h1>
-          <p className="lead">
-            Set your industry and target city once. Search prospects across Google Maps, IndiaMART, TradeIndia, and LinkedIn,
-            save the right contacts to your private workspace, and follow up via WhatsApp or email.
-          </p>
+      <section className="lp-hero" id="top">
+        <div className="lp-hero-inner">
+          <div>
+            <span className="lp-eyebrow-dark">Multi-Source Lead Generation &amp; Outreach Platform</span>
+            <h1>Discover, Connect and Convert More Business Leads Automatically</h1>
+            <p className="lp-hero-sub">
+              Find qualified leads from Google Maps, IndiaMART, TradeIndia and LinkedIn, enrich contact details,
+              and automate WhatsApp &amp; email outreach – all in one place.
+            </p>
+            <div className="lp-hero-cta">
+              <button type="button" className="lp-btn-white" onClick={() => openAuth('signup')}>Start Free Trial →</button>
+              <button type="button" className="lp-btn-ghost" onClick={scrollTo('pricing')}>View Pricing</button>
+            </div>
+            <div className="lp-trust">
+              <span>✓ No credit card required</span>
+              <span>✓ Setup in 2 minutes</span>
+              <span>✓ 7-day free trial</span>
+            </div>
+          </div>
 
-          <ul className="feature-list">
-            <li>
-              <span className="feature-dot">1</span>
-              <div><strong>Four discovery channels in one place</strong> — Search Google Maps, IndiaMART, TradeIndia, and LinkedIn from a single workspace.</div>
-            </li>
-            <li>
-              <span className="feature-dot">2</span>
-              <div><strong>Tailored to your industry</strong> — Works for Real Estate, Manufacturing, IT &amp; SaaS, Healthcare, Education, Finance, and more.</div>
-            </li>
-            <li>
-              <span className="feature-dot">3</span>
-              <div><strong>Built-in pipeline &amp; follow-up reminders</strong> — Track status, log notes, send templated WhatsApp/email outreach, and export CSV anytime.</div>
-            </li>
-          </ul>
+          <div className="lp-mock-wrap" aria-hidden="true">
+            <div className="lp-float-pill">
+              <span style={{ width: 28, height: 28, borderRadius: '50%', background: '#dcfce7', color: '#16a34a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+              </span>
+              <div>
+                <div style={{ fontWeight: 800 }}>Automated Outreach</div>
+                <div style={{ fontSize: 10, color: '#64748b' }}>WhatsApp &amp; Email</div>
+              </div>
+            </div>
 
-          <div className="source-strip">
-            <span>Supported sources:</span>
-            <span className="badge src-google">Google Maps</span>
-            <span className="badge src-indiamart">IndiaMART</span>
-            <span className="badge src-tradeindia">TradeIndia</span>
-            <span className="badge src-linkedin">LinkedIn</span>
+            <div className="lp-mock-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <strong style={{ fontSize: 13 }}>Overview Dashboard</strong>
+                <span style={{ fontSize: 10, color: '#7c3aed', fontWeight: 700, background: '#f3e8ff', padding: '2px 8px', borderRadius: 999 }}>Live Auto-Pilot</span>
+              </div>
+              <div className="lp-mock-grid">
+                <div className="lp-mock-kpi"><span>Leads Found</span><strong>1,248</strong><em>↑ +32%</em></div>
+                <div className="lp-mock-kpi"><span>Contacted</span><strong>986</strong><em>↑ +28%</em></div>
+                <div className="lp-mock-kpi"><span>Replied</span><strong>347</strong><em>↑ +41%</em></div>
+                <div className="lp-mock-kpi"><span>Won</span><strong>86</strong><em>↑ +37%</em></div>
+              </div>
+              <div style={{ background: '#faf5ff', border: '1px solid #ede9fe', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Lead &amp; Outreach Trend</div>
+                <svg viewBox="0 0 360 72" style={{ width: '100%', height: 68, display: 'block' }}>
+                  <defs>
+                    <linearGradient id="lpGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M 6,58 L 62,48 L 118,52 L 174,34 L 230,30 L 286,18 L 354,10 L 354,70 L 6,70 Z" fill="url(#lpGrad)" />
+                  <path d="M 6,58 L 62,48 L 118,52 L 174,34 L 230,30 L 286,18 L 354,10" fill="none" stroke="#7c3aed" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="354" cy="10" r="4" fill="#fff" stroke="#7c3aed" strokeWidth="2.5" />
+                </svg>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                <svg width="74" height="74" viewBox="0 0 74 74">
+                  <circle cx="37" cy="37" r="26" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+                  <circle cx="37" cy="37" r="26" fill="none" stroke="#7c3aed" strokeWidth="10" strokeDasharray="100 164" transform="rotate(-90 37 37)" />
+                  <circle cx="37" cy="37" r="26" fill="none" stroke="#2563eb" strokeWidth="10" strokeDasharray="34 164" strokeDashoffset="-100" transform="rotate(-90 37 37)" />
+                  <circle cx="37" cy="37" r="26" fill="none" stroke="#10b981" strokeWidth="10" strokeDasharray="20 164" strokeDashoffset="-134" transform="rotate(-90 37 37)" />
+                  <text x="37" y="40" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0f172a">1,248</text>
+                </svg>
+                <div style={{ flex: 1, display: 'grid', gap: 4, fontSize: 10.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span><b style={{ color: '#7c3aed' }}>●</b> Google Maps</span><strong>60%</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span><b style={{ color: '#2563eb' }}>●</b> IndiaMART</span><strong>18%</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span><b style={{ color: '#10b981' }}>●</b> TradeIndia</span><strong>10%</strong></div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}><span><b style={{ color: '#f59e0b' }}>●</b> Justdial</span><strong>7%</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lp-float-list">
+              <div className="lp-float-row"><span className="lp-float-check">✓</span> Find Leads</div>
+              <div className="lp-float-row"><span className="lp-float-check">✓</span> Enrich Details</div>
+              <div className="lp-float-row"><span className="lp-float-check">✓</span> Send Outreach</div>
+              <div className="lp-float-row"><span className="lp-float-check">✓</span> Track &amp; Convert</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="lp-ind-strip" id="industries">
+        <div className="lp-ind-inner">
+          <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>Trusted by growing businesses in India</span>
+          <div className="lp-ind-items">
+            <span className="lp-ind-item">🏠 Real Estate</span>
+            <span className="lp-ind-item">⚙️ Manufacturing</span>
+            <span className="lp-ind-item">💻 IT &amp; SaaS</span>
+            <span className="lp-ind-item">🏥 Healthcare</span>
+            <span className="lp-ind-item">🎓 Education</span>
+            <span className="lp-ind-item">🏦 Finance</span>
+          </div>
+        </div>
+      </div>
+
+      <section className="lp-section" id="features">
+        <div className="lp-sec-head">
+          <span className="lp-sec-pill">Key Features</span>
+          <h2>Everything you need to find and convert leads</h2>
+          <p>A complete lead discovery and outreach platform for Indian businesses.</p>
+        </div>
+        <div className="lp-feat-grid">
+          {FEATURES.map((f) => (
+            <div key={f.title} className="lp-feat-card">
+              <span className="lp-feat-ico" style={{ background: f.bg, color: f.color }} aria-hidden="true">{f.icon}</span>
+              <h3>{f.title}</h3>
+              <p>{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section" id="how-it-works">
+        <div className="lp-sec-head">
+          <span className="lp-sec-pill">How It Works</span>
+          <h2>Get started in 4 simple steps</h2>
+          <p>Go from setup to qualified leads in just a few minutes.</p>
+        </div>
+        <div className="lp-steps">
+          {STEPS.map((s, idx) => (
+            <>
+              <div key={s.n} className="lp-step">
+                <div className="lp-step-ico-wrap">
+                  <span className="lp-step-num">{s.n}</span>
+                  {s.icon}
+                </div>
+                <h3>{s.title}</h3>
+                <p>{s.desc}</p>
+              </div>
+              {idx < STEPS.length - 1 && <div key={`arr-${s.n}`} className="lp-step-arr" aria-hidden="true">→</div>}
+            </>
+          ))}
+        </div>
+      </section>
+
+      <div className="lp-mid-cta">
+        <div className="lp-mid-cta-inner">
+          <div>
+            <h3>Ready to grow your business with Lead Finder?</h3>
+            <p>Create your free workspace and start finding quality leads today.</p>
+          </div>
+          <button type="button" className="lp-btn-white" onClick={() => openAuth('signup')}>Create Free Workspace →</button>
+        </div>
+      </div>
+
+      <section className="lp-section" id="pricing">
+        <div className="lp-sec-head">
+          <span className="lp-sec-pill">Simple &amp; Transparent Pricing</span>
+          <h2>Choose a plan that fits your business</h2>
+          <p>Start free, then scale as you grow. No hidden charges.</p>
+        </div>
+        <div className="lp-pricing-grid">
+          <div className="lp-price-card">
+            <h3>Starter</h3>
+            <p className="lp-price-sub">Perfect for individual professionals</p>
+            <div className="lp-price-amt">₹299<span>/month</span></div>
+            <ul className="lp-price-list">
+              <li><span className="lp-price-check">✓</span> Up to 1,000 leads / month</li>
+              <li><span className="lp-price-check">✓</span> WhatsApp &amp; Email outreach</li>
+              <li><span className="lp-price-check">✓</span> Basic automation</li>
+            </ul>
+            <button type="button" className="btn" style={{ width: '100%' }} onClick={() => openAuth('signup')}>Start Free Trial</button>
+          </div>
+
+          <div className="lp-price-card popular">
+            <span className="lp-popular-pill">Most Popular</span>
+            <h3>Growth</h3>
+            <p className="lp-price-sub">Ideal for small teams &amp; growing businesses</p>
+            <div className="lp-price-amt">₹499<span>/month</span></div>
+            <ul className="lp-price-list">
+              <li><span className="lp-price-check">✓</span> Up to 5,000 leads / month</li>
+              <li><span className="lp-price-check">✓</span> Advanced automation &amp; follow-ups</li>
+              <li><span className="lp-price-check">✓</span> Sales pipeline &amp; analytics</li>
+            </ul>
+            <button type="button" className="btn primary" style={{ width: '100%', background: 'linear-gradient(135deg, #7c3aed, #6d28d9)', borderColor: '#6d28d9' }} onClick={() => openAuth('signup')}>Start Free Trial</button>
+          </div>
+
+          <div className="lp-price-card">
+            <h3>Professional</h3>
+            <p className="lp-price-sub">For sales teams and agencies</p>
+            <div className="lp-price-amt">₹999<span>/month</span></div>
+            <ul className="lp-price-list">
+              <li><span className="lp-price-check">✓</span> Up to 15,000 leads / month</li>
+              <li><span className="lp-price-check">✓</span> Multi-source lead discovery</li>
+              <li><span className="lp-price-check">✓</span> Team, roles &amp; advanced reports</li>
+            </ul>
+            <button type="button" className="btn" style={{ width: '100%' }} onClick={() => openAuth('signup')}>View All Plans →</button>
+          </div>
+        </div>
+      </section>
+
+      <footer className="lp-footer" id="footer">
+        <div className="lp-footer-inner">
+          <div>
+            <div className="brand-row" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
+              <div className="brand-mark" style={{ background: 'linear-gradient(135deg, #7c3aed, #5b21b6)' }}>LF</div>
+              <div className="brand-text">
+                <strong style={{ color: '#fff', fontSize: 16 }}>Lead Finder</strong>
+              </div>
+            </div>
+            <p style={{ fontSize: 12.5, color: 'rgba(226,232,240,0.72)', lineHeight: 1.55, margin: 0 }}>
+              Multi-source lead generation &amp; outreach platform for Indian businesses.
+            </p>
+            <div className="lp-socials" aria-label="Social links">
+              <a href="#footer" className="lp-social-ico" aria-label="YouTube">▶</a>
+              <a href="#footer" className="lp-social-ico" aria-label="Instagram">IG</a>
+              <a href="#footer" className="lp-social-ico" aria-label="LinkedIn">in</a>
+              <a href="#footer" className="lp-social-ico" aria-label="X">𝕏</a>
+              <a href="#footer" className="lp-social-ico" aria-label="Facebook">f</a>
+            </div>
+          </div>
+
+          <div>
+            <h4>Product</h4>
+            <ul className="lp-footer-links">
+              <li><a href="#features" onClick={scrollTo('features')}>Features</a></li>
+              <li><a href="#pricing" onClick={scrollTo('pricing')}>Pricing</a></li>
+              <li><a href="#features" onClick={scrollTo('features')}>Integrations</a></li>
+              <li><a href="#how-it-works" onClick={scrollTo('how-it-works')}>Roadmap</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Solutions</h4>
+            <ul className="lp-footer-links">
+              <li><a href="#industries" onClick={scrollTo('industries')}>Real Estate</a></li>
+              <li><a href="#industries" onClick={scrollTo('industries')}>Manufacturing</a></li>
+              <li><a href="#industries" onClick={scrollTo('industries')}>IT &amp; SaaS</a></li>
+              <li><a href="#industries" onClick={scrollTo('industries')}>Healthcare</a></li>
+              <li><a href="#industries" onClick={scrollTo('industries')}>More Industries</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Resources</h4>
+            <ul className="lp-footer-links">
+              <li><a href="#how-it-works" onClick={scrollTo('how-it-works')}>How It Works</a></li>
+              <li><a href="#features" onClick={scrollTo('features')}>Help Center</a></li>
+              <li><a href="#features" onClick={scrollTo('features')}>Blogs</a></li>
+              <li><a href="#industries" onClick={scrollTo('industries')}>Case Studies</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Company</h4>
+            <ul className="lp-footer-links">
+              <li><a href="#footer" onClick={scrollTo('footer')}>About Us</a></li>
+              <li><a href="#footer" onClick={(e) => { e.preventDefault(); openAuth('signup'); }}>Contact Us</a></li>
+              <li><a href="#footer" onClick={scrollTo('footer')}>Careers</a></li>
+              <li><a href="#footer" onClick={scrollTo('footer')}>Partner Program</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4>Stay Updated</h4>
+            <p style={{ fontSize: 12.5, color: 'rgba(226,232,240,0.72)', margin: 0 }}>
+              Get product updates, lead gen tips and new features.
+            </p>
+            <form
+              className="lp-news-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newsEmail.trim()) return;
+                setNewsMsg('Thanks! You are subscribed.');
+                setNewsEmail('');
+              }}
+            >
+              <input
+                type="email"
+                value={newsEmail}
+                onChange={(e) => setNewsEmail(e.target.value)}
+                placeholder="Enter your email"
+                aria-label="Email address"
+              />
+              <button type="submit" className="lp-news-btn" aria-label="Subscribe">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+              </button>
+            </form>
+            {newsMsg && <div style={{ fontSize: 11.5, color: '#86efac', marginTop: 6 }}>{newsMsg}</div>}
           </div>
         </div>
 
-        <div className="auth-card">
-          <div className="auth-tabs">
-            <button type="button" className={mode === 'signup' ? 'on' : ''} onClick={() => { setMode('signup'); setError(''); }}>
-              Create account
-            </button>
-            <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => { setMode('login'); setError(''); }}>
-              Sign in
-            </button>
+        <div className="lp-footer-bottom">
+          <span>© 2026 Lead Finder. All rights reserved.</span>
+          <div className="lp-footer-legal">
+            <a href="#footer" onClick={scrollTo('footer')}>Privacy Policy</a>
+            <a href="#footer" onClick={scrollTo('footer')}>Terms of Service</a>
+            <a href="#footer" onClick={scrollTo('footer')}>Refund Policy</a>
           </div>
+        </div>
+      </footer>
 
-          {error && <div className="flash err">{error}</div>}
-          {notice && <div className="flash">{notice}</div>}
+      {authOpen && (
+        <div className="lp-modal-backdrop" onClick={() => setAuthOpen(false)}>
+          <div className="lp-modal-card" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setAuthOpen(false)}
+              style={{ position: 'absolute', top: 14, right: 14 }}
+              aria-label="Close"
+            >
+              ✕
+            </button>
 
-          {mode === 'forgot' && (
-            <form onSubmit={forgot}>
-              <p className="muted small">Enter your account email and we'll send a link to choose a new password.</p>
-              <label>Work email
-                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-              </label>
-              <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</button>
-              <p className="small"><a href="#/" onClick={(e) => { e.preventDefault(); setMode('login'); setNotice(''); }}>&larr; Back to sign in</a></p>
-            </form>
-          )}
+            <div className="brand-row" style={{ border: 0, padding: 0, margin: '0 0 14px' }}>
+              <div className="brand-mark" style={{ background: 'linear-gradient(135deg, #7c3aed, #5b21b6)' }}>LF</div>
+              <div className="brand-text">
+                <strong style={{ color: '#0f172a' }}>Lead Finder</strong>
+                <span>Multi-industry B2B Lead Portal</span>
+              </div>
+            </div>
 
-          {mode === 'reset' && (
-            <form onSubmit={reset}>
-              <label>New password
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" />
-              </label>
-              <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
-            </form>
-          )}
+            <div className="auth-tabs">
+              <button type="button" className={mode === 'signup' ? 'on' : ''} onClick={() => { setMode('signup'); setError(''); }}>
+                Create account
+              </button>
+              <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => { setMode('login'); setError(''); }}>
+                Sign in
+              </button>
+            </div>
 
-          {(mode === 'login' || mode === 'signup') && (
-          <form onSubmit={submit}>
-            {mode === 'signup' && (
-              <>
-                <div className="two">
-                  <label>Full name
-                    <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Anil Singh" />
-                  </label>
-                  <label>Company / Workspace
-                    <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="Acme Solutions" />
-                  </label>
-                </div>
-              </>
+            {error && <div className="flash err">{error}</div>}
+            {notice && <div className="flash">{notice}</div>}
+
+            {mode === 'forgot' && (
+              <form onSubmit={forgot}>
+                <p className="muted small">Enter your account email and we'll send a link to choose a new password.</p>
+                <label>Work email
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+                </label>
+                <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</button>
+                <p className="small" style={{ marginTop: 10 }}><a href="#/" onClick={(e) => { e.preventDefault(); setMode('login'); setNotice(''); }}>&larr; Back to sign in</a></p>
+              </form>
             )}
 
-            <label>Work email
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="email" />
-            </label>
+            {mode === 'reset' && (
+              <form onSubmit={reset}>
+                <label>New password
+                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" />
+                </label>
+                <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</button>
+              </form>
+            )}
 
-            <label>Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={mode === 'signup' ? 8 : 1}
-                placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              />
-            </label>
+            {(mode === 'login' || mode === 'signup') && (
+              <form onSubmit={submit}>
+                {mode === 'signup' && (
+                  <div className="two">
+                    <label>Full name
+                      <input value={name} onChange={(e) => setName(e.target.value)} required placeholder="Anil Singh" />
+                    </label>
+                    <label>Company / Workspace
+                      <input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="Acme Solutions" />
+                    </label>
+                  </div>
+                )}
 
-            {mode === 'signup' && (
-              <>
-                <label>Your industry
-                  <SearchSelect
-                    value={industry}
-                    onChange={onIndustryChange}
-                    options={(me.industries || []).map((ind) => ({ value: ind.id, label: ind.name }))}
+                <label>Work email
+                  <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="email" />
+                </label>
+
+                <label>Password
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={mode === 'signup' ? 8 : 1}
+                    placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   />
                 </label>
 
-                <div className="two">
-                  <label>Target business / buyer
-                    <SearchSelect
-                      value={businessType}
-                      onChange={setBusinessType}
-                      groups={[
-                        { label: selectedIndustry?.name || 'Recommended', options: typeOptions },
-                        { label: 'All industries', options: otherTypes },
-                      ]}
-                      allowCustom
-                    />
-                  </label>
-                  <label>Target city
-                    <SearchSelect
-                      value={targetCity}
-                      onChange={setTargetCity}
-                      options={cityOptions}
-                      allowCustom
-                    />
-                  </label>
-                </div>
-              </>
-            )}
+                {mode === 'signup' && (
+                  <>
+                    <label>Your industry
+                      <SearchSelect
+                        value={industry}
+                        onChange={onIndustryChange}
+                        options={(me.industries || []).map((ind) => ({ value: ind.id, label: ind.name }))}
+                      />
+                    </label>
 
-            <button className="btn primary" style={{ width: '100%', marginTop: 6 }} disabled={busy}>
-              {busy ? 'Please wait…' : mode === 'signup' ? 'Create workspace & start finding leads' : 'Sign in to workspace'}
-            </button>
-            {mode === 'login' && (
-              <p className="small" style={{ textAlign: 'center' }}>
-                <a href="#/" onClick={(e) => { e.preventDefault(); setMode('forgot'); setError(''); setNotice(''); }}>Forgot password?</a>
-              </p>
+                    <div className="two">
+                      <label>Target business / buyer
+                        <SearchSelect
+                          value={businessType}
+                          onChange={setBusinessType}
+                          groups={[
+                            { label: selectedIndustry?.name || 'Recommended', options: typeOptions },
+                            { label: 'All industries', options: otherTypes },
+                          ]}
+                          allowCustom
+                        />
+                      </label>
+                      <label>Target city
+                        <SearchSelect
+                          value={targetCity}
+                          onChange={setTargetCity}
+                          options={cityOptions}
+                          allowCustom
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
+
+                <button className="btn primary" style={{ width: '100%', marginTop: 6, background: 'linear-gradient(135deg, #7c3aed, #6d28d9)', borderColor: '#6d28d9' }} disabled={busy}>
+                  {busy ? 'Please wait…' : mode === 'signup' ? 'Create workspace & start finding leads' : 'Sign in to workspace'}
+                </button>
+                {mode === 'login' && (
+                  <p className="small" style={{ textAlign: 'center', marginTop: 10 }}>
+                    <a href="#/" onClick={(e) => { e.preventDefault(); setMode('forgot'); setError(''); setNotice(''); }}>Forgot password?</a>
+                  </p>
+                )}
+              </form>
             )}
-          </form>
-          )}
+          </div>
         </div>
-      </section>
+      )}
     </div>
   );
 }

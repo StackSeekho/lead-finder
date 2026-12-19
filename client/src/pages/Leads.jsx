@@ -664,10 +664,7 @@ export default function Leads({ mode, query }) {
             {sendModal.channels.includes('whatsapp') && (
               <div style={{ marginBottom: 14, padding: 12, background: 'var(--surface-muted)', border: '1px solid var(--border)', borderRadius: 8 }}>
                 <label>WhatsApp Number / Connection
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={chosenConnId} onChange={(e) => setChosenConnId(e.target.value)}>
+                  <select value={chosenConnId} onChange={(e) => setChosenConnId(e.target.value)}>
                     <option value="">Auto (route by lead city &amp; industry)</option>
                     {connections.filter((c) => c.ready).map((c) => (
                       <option key={c.id} value={c.id}>
@@ -722,10 +719,7 @@ export default function Leads({ mode, query }) {
             <div className="drawer-body">
               <div className="drawer-grid">
                 <label>Per page
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.per_page || String(pageSize)} onChange={setF('per_page')}>
+                  <select value={filters.per_page || String(pageSize)} onChange={setF('per_page')}>
                     <option value="25">25</option>
                     <option value="50">50</option>
                     <option value="100">100</option>
@@ -738,19 +732,13 @@ export default function Leads({ mode, query }) {
                   <input value={filters.lead_id} onChange={setF('lead_id')} placeholder="e.g. LD20" />
                 </label>
                 <label>Status
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.status} onChange={setF('status')}>
+                  <select value={filters.status} onChange={setF('status')}>
                     <option value="">Select Status</option>
                     {me.statuses.map((s) => <option key={s}>{s}</option>)}
                   </select>
                 </label>
                 <label>Source
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.source_type} onChange={setF('source_type')}>
+                  <select value={filters.source_type} onChange={setF('source_type')}>
                     <option value="">Select Source</option>
                     <option value="google">Google Maps</option>
                     <option value="indiamart">IndiaMART</option>
@@ -763,10 +751,7 @@ export default function Leads({ mode, query }) {
                   </select>
                 </label>
                 <label>City
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.city} onChange={setF('city')}>
+                  <select value={filters.city} onChange={setF('city')}>
                     <option value="">Select City</option>
                     {(data?.cities || []).map((c) => <option key={c}>{c}</option>)}
                   </select>
@@ -775,49 +760,34 @@ export default function Leads({ mode, query }) {
                   <input value={filters.area} onChange={setF('area')} placeholder="e.g. Sector 82" />
                 </label>
                 <label>Quality
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.flag} onChange={setF('flag')}>
+                  <select value={filters.flag} onChange={setF('flag')}>
                     <option value="">Any Quality</option>
                     {Object.entries(me.flagLabels || {}).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </label>
                 <label>Has Phone
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.has_phone} onChange={setF('has_phone')}>
+                  <select value={filters.has_phone} onChange={setF('has_phone')}>
                     <option value="">Any</option>
                     <option value="yes">Has phone</option>
                     <option value="no">No phone</option>
                   </select>
                 </label>
                 <label>Has Email
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.has_email} onChange={setF('has_email')}>
+                  <select value={filters.has_email} onChange={setF('has_email')}>
                     <option value="">Any</option>
                     <option value="yes">Has email</option>
                     <option value="no">No email</option>
                   </select>
                 </label>
                 <label>Reply Status
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.replied} onChange={setF('replied')}>
+                  <select value={filters.replied} onChange={setF('replied')}>
                     <option value="">Any</option>
                     <option value="yes">Replied</option>
                     <option value="no">Not replied</option>
                   </select>
                 </label>
                 <label>Sort By
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.sort} onChange={setF('sort')}>
+                  <select value={filters.sort} onChange={setF('sort')}>
                     <option value="">Recently updated</option>
                     <option value="score">Best score first</option>
                     <option value="newest">Lead ID: Newest</option>
@@ -827,10 +797,7 @@ export default function Leads({ mode, query }) {
                   </select>
                 </label>
                 <label>Last Contacted
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.last_contacted} onChange={setF('last_contacted')}>
+                  <select value={filters.last_contacted} onChange={setF('last_contacted')}>
                     <option value="">Any time</option>
                     <option value="never">Never contacted</option>
                     <option value="today">Last 24 hours</option>
@@ -841,10 +808,7 @@ export default function Leads({ mode, query }) {
                   </select>
                 </label>
                 <label>Shortlisted
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.shortlisted} onChange={setF('shortlisted')}>
+                  <select value={filters.shortlisted} onChange={setF('shortlisted')}>
                     <option value="">Any</option>
                     <option value="today">Last 24 hours</option>
                     <option value="7d">Last 7 days</option>
@@ -852,10 +816,7 @@ export default function Leads({ mode, query }) {
                   </select>
                 </label>
                 <label>Date Field
-                  <button type="button" className="btn small" disabled={!selectedIds.length || bulkBusy} onClick={() => openFollowupModal(selectedIds)}>
-              Schedule Follow-up
-            </button>
-            <select value={filters.date_field || 'created'} onChange={setF('date_field')}>
+                  <select value={filters.date_field || 'created'} onChange={setF('date_field')}>
                     <option value="created">Shortlisted Date</option>
                     <option value="contacted">Last Contacted Date</option>
                     <option value="updated">Updated Date</option>
