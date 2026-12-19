@@ -403,6 +403,22 @@ await ensureColumn('users', 'webhook_url', "VARCHAR(500) NOT NULL DEFAULT ''");
 await ensureColumn('users', 'webhook_secret', "VARCHAR(80) NOT NULL DEFAULT ''");
 await ensureColumn('users', 'avatar_url', 'MEDIUMTEXT');
 await ensureColumn('users', 'theme', "VARCHAR(30) NOT NULL DEFAULT 'purple'");
+await ensureColumn('users', 'owner_id', 'INT DEFAULT NULL');
+await ensureColumn('users', 'role_id', 'INT DEFAULT NULL');
+await ensureColumn('users', 'active', 'TINYINT(1) NOT NULL DEFAULT 1');
+
+await execute(`
+  CREATE TABLE IF NOT EXISTS team_roles (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    owner_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(300) NOT NULL DEFAULT '',
+    permissions TEXT NOT NULL,
+    is_system TINYINT(1) NOT NULL DEFAULT 0,
+    created_at VARCHAR(40) NOT NULL,
+    INDEX team_roles_owner_id (owner_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
 
 await execute(`
   CREATE TABLE IF NOT EXISTS password_resets (

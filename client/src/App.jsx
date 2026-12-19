@@ -15,6 +15,7 @@ import Pipeline from './pages/Pipeline.jsx';
 import Analytics from './pages/Analytics.jsx';
 import Import from './pages/Import.jsx';
 import Admin from './pages/Admin.jsx';
+import Teams from './pages/Teams.jsx';
 import Settings from './pages/Settings.jsx';
 
 const Icon = ({ d }) => (
@@ -71,21 +72,34 @@ export default function App() {
     load();
   };
 
+  const perms = me.permissions || ['*'];
+  const can = (mod) => perms.includes('*') || perms.includes(mod);
+  const denied = (label) => (
+    <div className="card" style={{ maxWidth: 460, margin: '40px auto', textAlign: 'center', padding: '32px 24px' }}>
+      <h2 style={{ marginBottom: 8 }}>Access Restricted</h2>
+      <p className="muted small" style={{ marginBottom: 16 }}>
+        Your role (<strong>{me.roleName || 'Member'}</strong>) does not have permission to access <strong>{label}</strong>. Ask your workspace owner to update your role permissions.
+      </p>
+      <a className="btn primary small" href="#/">Back to Overview</a>
+    </div>
+  );
+
   const p = route.path;
   let page;
-  if (p.startsWith('/lead/')) page = <Lead id={p.slice(6)} key={p} />;
-  else if (p === '/search') page = <Search query={route.query} />;
-  else if (p === '/leads') page = <Leads mode="leads" query={route.query} />;
-  else if (p === '/followups') page = <Followups query={route.query} />;
-  else if (p === '/templates') page = <Templates query={route.query} />;
-  else if (p === '/automation') page = <Automation />;
-  else if (p === '/outreach') page = <Outreach />;
-  else if (p === '/pipeline') page = <Pipeline />;
-  else if (p === '/analytics') page = <Analytics />;
-  else if (p === '/import') page = <Import />;
+  if (p.startsWith('/lead/')) page = can('leads') ? <Lead id={p.slice(6)} key={p} /> : denied('Leads');
+  else if (p === '/search') page = can('search') ? <Search query={route.query} /> : denied('Discover Leads');
+  else if (p === '/leads') page = can('leads') ? <Leads mode="leads" query={route.query} /> : denied('Leads');
+  else if (p === '/followups') page = can('followups') ? <Followups query={route.query} /> : denied('Follow-ups');
+  else if (p === '/templates') page = can('templates') ? <Templates query={route.query} /> : denied('Templates');
+  else if (p === '/automation') page = can('automation') ? <Automation /> : denied('Automation');
+  else if (p === '/outreach') page = can('outreach') ? <Outreach /> : denied('Outreach');
+  else if (p === '/pipeline') page = can('pipeline') ? <Pipeline /> : denied('Pipeline');
+  else if (p === '/analytics') page = can('analytics') ? <Analytics /> : denied('Analytics');
+  else if (p === '/import') page = can('leads') ? <Import /> : denied('Import');
+  else if (p === '/teams') page = can('teams') ? <Teams /> : denied('Teams & Permissions');
   else if (p === '/admin' && me.isAdmin) page = <Admin />;
-  else if (p === '/settings') page = <Settings query={route.query} onSaved={load} />;
-  else page = <Dashboard />;
+  else if (p === '/settings') page = (route.query?.tab === 'profile' || can('settings')) ? <Settings query={route.query} onSaved={load} /> : denied('Settings');
+  else page = can('overview') ? <Dashboard /> : denied('Overview');
 
   const on = (paths) => (paths.some((x) => p === x || (x !== '/' && p.startsWith(x + '/'))) ? 'on' : '');
   const initials = (me.user?.name || 'LF')
@@ -107,53 +121,79 @@ export default function App() {
           </div>
 
           <nav className="nav-list">
-            <a href="#/" className={`nav-item ${on(['/'])}`}>
-              <Icon d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
-              <span>Overview</span>
-            </a>
-            <a href="#/search" className={`nav-item ${on(['/search'])}`}>
-              <Icon d="M21 21l-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" />
-              <span>Discover leads</span>
-            </a>
-            <a href="#/leads" className={`nav-item ${on(['/leads', '/lead'])}`}>
-              <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-              <span>Leads</span>
-              {me.counts?.leads > 0 && <span className="nav-badge">{me.counts.leads}</span>}
-            </a>
-            <a href="#/pipeline" className={`nav-item ${on(['/pipeline'])}`}>
-              <Icon d="M3 3h5v18H3zM10 3h5v12h-5zM17 3h4v8h-4z" />
-              <span>Pipeline</span>
-            </a>
-            <a href="#/followups" className={`nav-item ${on(['/followups'])}`}>
-              <Icon d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
-              <span>Follow-ups</span>
-            </a>
-            <a href="#/templates" className={`nav-item ${on(['/templates'])}`}>
-              <Icon d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm18 2l-10 7L2 6" />
-              <span>Templates</span>
-            </a>
-            <a href="#/automation" className={`nav-item ${on(['/automation'])}`}>
-              <Icon d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-              <span>Automation</span>
-            </a>
-            <a href="#/outreach" className={`nav-item ${on(['/outreach'])}`}>
-              <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-              <span>Outreach</span>
-            </a>
-            <a href="#/analytics" className={`nav-item ${on(['/analytics'])}`}>
-              <Icon d="M3 3v18h18M7 15l4-4 3 3 5-6" />
-              <span>Analytics</span>
-            </a>
+            {can('overview') && (
+              <a href="#/" className={`nav-item ${on(['/'])}`}>
+                <Icon d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
+                <span>Overview</span>
+              </a>
+            )}
+            {can('search') && (
+              <a href="#/search" className={`nav-item ${on(['/search'])}`}>
+                <Icon d="M21 21l-4.35-4.35M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" />
+                <span>Discover leads</span>
+              </a>
+            )}
+            {can('leads') && (
+              <a href="#/leads" className={`nav-item ${on(['/leads', '/lead'])}`}>
+                <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                <span>Leads</span>
+                {me.counts?.leads > 0 && <span className="nav-badge">{me.counts.leads}</span>}
+              </a>
+            )}
+            {can('pipeline') && (
+              <a href="#/pipeline" className={`nav-item ${on(['/pipeline'])}`}>
+                <Icon d="M3 3h5v18H3zM10 3h5v12h-5zM17 3h4v8h-4z" />
+                <span>Pipeline</span>
+              </a>
+            )}
+            {can('followups') && (
+              <a href="#/followups" className={`nav-item ${on(['/followups'])}`}>
+                <Icon d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
+                <span>Follow-ups</span>
+              </a>
+            )}
+            {can('templates') && (
+              <a href="#/templates" className={`nav-item ${on(['/templates'])}`}>
+                <Icon d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm18 2l-10 7L2 6" />
+                <span>Templates</span>
+              </a>
+            )}
+            {can('automation') && (
+              <a href="#/automation" className={`nav-item ${on(['/automation'])}`}>
+                <Icon d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                <span>Automation</span>
+              </a>
+            )}
+            {can('outreach') && (
+              <a href="#/outreach" className={`nav-item ${on(['/outreach'])}`}>
+                <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
+                <span>Outreach</span>
+              </a>
+            )}
+            {can('analytics') && (
+              <a href="#/analytics" className={`nav-item ${on(['/analytics'])}`}>
+                <Icon d="M3 3v18h18M7 15l4-4 3 3 5-6" />
+                <span>Analytics</span>
+              </a>
+            )}
+            {can('teams') && (
+              <a href="#/teams" className={`nav-item ${on(['/teams'])}`}>
+                <Icon d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                <span>Teams</span>
+              </a>
+            )}
             {me.isAdmin && (
               <a href="#/admin" className={`nav-item ${on(['/admin'])}`}>
                 <Icon d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z" />
                 <span>Admin</span>
               </a>
             )}
-            <a href="#/settings" className={`nav-item ${on(['/settings'])}`}>
-              <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-1.5a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              <span>Settings</span>
-            </a>
+            {can('settings') && (
+              <a href="#/settings" className={`nav-item ${on(['/settings'])}`}>
+                <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-1.5a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                <span>Settings</span>
+              </a>
+            )}
           </nav>
 
           <div className="sidebar-foot">

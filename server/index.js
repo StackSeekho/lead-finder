@@ -16,6 +16,7 @@ import { tenantTimezone, parseAreas } from './scheduler.js';
 import { validHm } from './tz.js';
 import { insertLead, refreshLeadKeys, backfillLeadKeys, fireWebhook, FLAG_LABELS } from './leads-core.js';
 import { registerPublicRoutes, registerFeatureRoutes, isAdmin } from './features-routes.js';
+import { registerTeamRoutes } from './teams-routes.js';
 import { smtpReady, sendEmail } from './mailer.js';
 import { whatsappReady, connectionReady, normalizePhone, pickConnectionForLead, sendViaConnection, sendLeadWhatsApp } from './whatsapp.js';
 import { loadSettings, loadConnections } from './outreach.js';
@@ -106,6 +107,9 @@ api.get('/me', async (req, res) => {
     sources: SOURCE_META,
     flagLabels: FLAG_LABELS,
     isAdmin: isAdmin(safeUser),
+    permissions: safeUser?.permissions || ['*'],
+    roleName: safeUser?.role_name || 'Owner',
+    isTeamMember: Boolean(safeUser?.is_team_member),
   });
 });
 
@@ -144,8 +148,9 @@ api.post('/login', async (req, res) => {
   if (tooManyFailures(ip)) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
   const email = str(req.body?.email, 255).toLowerCase();
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const user = email ? await queryOne('SELECT id, password_hash FROM users WHERE email = ?', [email]) : null;
+  const user = email ? await queryOne('SELECT id, password_hash, active FROM users WHERE email = ?', [email]) : null;
   if (user && verifyPassword(password, user.password_hash)) {
+    if (user.active === 0) return res.status(403).json({ error: 'This account is deactivated. Contact your workspace owner.' });
     await startSession(req, res, user.id);
     return res.json({ ok: true });
   }
@@ -163,6 +168,7 @@ registerPublicRoutes(api);
 
 api.use(requireAuth);
 registerFeatureRoutes(api);
+registerTeamRoutes(api);
 
 // ---------- account settings & integrations ----------
 api.put('/settings', async (req, res) => {
@@ -202,14 +208,14 @@ api.put('/settings/profile', async (req, res) => {
       return res.status(400).json({ error: 'Invalid profile image. Please upload a PNG, JPG, or WebP under 500 KB.' });
     }
   }
-  await execute('UPDATE users SET name=?, company_name=?, avatar_url=? WHERE id=?', [name, companyName, avatarUrl, req.user.id]);
+  await execute('UPDATE users SET name=?, company_name=?, avatar_url=? WHERE id=?', [name, companyName, avatarUrl, req.user.member_id || req.user.id]);
   res.json({ ok: true });
 });
 
 api.put('/settings/theme', async (req, res) => {
   const validThemes = ['purple', 'blue', 'emerald', 'orange', 'slate', 'dark'];
   const theme = validThemes.includes(req.body?.theme) ? req.body.theme : 'purple';
-  await execute('UPDATE users SET theme=? WHERE id=?', [theme, req.user.id]);
+  await execute('UPDATE users SET theme=? WHERE id=?', [theme, req.user.member_id || req.user.id]);
   res.json({ ok: true, theme });
 });
 

@@ -23,20 +23,43 @@ export async function getSessionUser(req) {
     `SELECT u.id, u.name, u.email, u.company_name, u.industry, u.business_type,
             u.target_city, u.target_area, u.followup_days, u.auto_load_details,
             u.page_size, u.created_at, u.avatar_url, u.theme,
+            u.owner_id, u.role_id, u.active,
             u.places_api_key, u.serper_api_key, u.apollo_api_key, u.hunter_api_key, u.anthropic_api_key, u.booking_link
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token = ? AND s.expires_at > ?`,
     [token, Date.now()]
   );
-  if (!row) return null;
+  if (!row || row.active === 0) return null;
+
+  let roleName = 'Owner';
+  let permissions = ['*'];
+  const isTeamMember = Boolean(row.owner_id);
+  let ownerKeysRow = row;
+  if (isTeamMember) {
+    if (row.role_id) {
+      const role = await queryOne('SELECT name, permissions FROM team_roles WHERE id = ? AND owner_id = ?', [row.role_id, row.owner_id]);
+      if (role) {
+        roleName = role.name;
+        try { permissions = JSON.parse(role.permissions || '[]'); } catch { permissions = ['overview']; }
+      }
+    } else {
+      roleName = 'Member';
+      permissions = ['overview'];
+    }
+    const ownerRow = await queryOne(
+      'SELECT places_api_key, serper_api_key, apollo_api_key, hunter_api_key, anthropic_api_key FROM users WHERE id = ?',
+      [row.owner_id]
+    );
+    if (ownerRow) ownerKeysRow = ownerRow;
+  }
 
   const userKeys = {
-    places: decryptSecret(row.places_api_key),
-    serper: decryptSecret(row.serper_api_key),
-    apollo: decryptSecret(row.apollo_api_key),
-    hunter: decryptSecret(row.hunter_api_key),
-    anthropic: decryptSecret(row.anthropic_api_key),
+    places: decryptSecret(ownerKeysRow.places_api_key),
+    serper: decryptSecret(ownerKeysRow.serper_api_key),
+    apollo: decryptSecret(ownerKeysRow.apollo_api_key),
+    hunter: decryptSecret(ownerKeysRow.hunter_api_key),
+    anthropic: decryptSecret(ownerKeysRow.anthropic_api_key),
   };
 
   const integrations = {
@@ -48,7 +71,16 @@ export async function getSessionUser(req) {
   };
 
   const { places_api_key, serper_api_key, apollo_api_key, hunter_api_key, anthropic_api_key, ...safeUser } = row;
-  return { ...safeUser, integrations, _keys: userKeys };
+  return {
+    ...safeUser,
+    id: row.owner_id || row.id,
+    member_id: row.id,
+    is_team_member: isTeamMember,
+    role_name: roleName,
+    permissions,
+    integrations,
+    _keys: userKeys,
+  };
 }
 
 export async function startSession(req, res, userId) {

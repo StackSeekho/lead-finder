@@ -164,7 +164,7 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
     version,
     auth: state,
     logger: silentLogger,
-    browser: Browsers.macOS('Lead Finder'),
+    browser: Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
     printQRInTerminal: false,
@@ -176,7 +176,13 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
   sock.ev.on('connection.update', async (u) => {
     if (u.qr) {
       entry.status = 'qr';
-      entry.qr = await QRCode.toDataURL(u.qr, { margin: 1, width: 280 }).catch(() => '');
+      entry.error = '';
+      entry.qr = await QRCode.toDataURL(u.qr, {
+        margin: 4,
+        width: 320,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#000000', light: '#FFFFFF' },
+      }).catch(() => '');
     }
     if (u.connection === 'open') {
       entry.status = 'connected';
@@ -187,6 +193,7 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
     }
     if (u.connection === 'close') {
       const code = u.lastDisconnect?.error?.output?.statusCode;
+      const errMsg = u.lastDisconnect?.error?.message || '';
       entry.sock = null;
       if (entry.stopping) {
         entry.status = 'disconnected';
@@ -195,14 +202,23 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
       if (code === DisconnectReason.loggedOut) {
         entry.status = 'not_linked';
         entry.me = '';
+        entry.qr = '';
         entry.error = 'WhatsApp was logged out from the phone. Link it again.';
         fs.rmSync(dir, { recursive: true, force: true });
         return;
       }
+      if (code === DisconnectReason.restartRequired) {
+        entry.status = 'connecting';
+        entry.qr = '';
+        setTimeout(() => startPersonal(k, entry.userId).catch(() => {}), 300);
+        return;
+      }
+      console.warn(`[WhatsApp ${k}] closed (code=${code || 'unknown'}): ${errMsg}`);
       entry.retries += 1;
       if (entry.retries > 6) {
         entry.status = 'disconnected';
-        entry.error = u.lastDisconnect?.error?.message || 'Connection closed';
+        entry.qr = '';
+        entry.error = errMsg || 'Connection closed. Click Reconnect to try again.';
         return;
       }
       entry.status = 'connecting';

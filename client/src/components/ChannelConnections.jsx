@@ -63,9 +63,23 @@ function PersonalQrPanel({ conn, onUpdated, onMsg }) {
   }
   if (st.status === 'qr') {
     return (
-      <div>
-        <p className="small" style={{ margin: '0 0 6px' }}>Scan in <strong>WhatsApp → Linked devices</strong>:</p>
-        {st.qr ? <img src={st.qr} alt="WhatsApp QR code" width="180" height="180" style={{ background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }} /> : <span className="muted small">Generating QR…</span>}
+      <div style={{ display: 'grid', gap: 6 }}>
+        <p className="small" style={{ margin: 0 }}>Scan in <strong>WhatsApp → Linked devices → Link a device</strong>:</p>
+        {st.qr ? (
+          <img
+            src={st.qr}
+            alt="WhatsApp QR code"
+            width="230"
+            height="230"
+            style={{ background: '#fff', padding: 6, borderRadius: 10, border: '1px solid var(--border)', imageRendering: 'pixelated' }}
+          />
+        ) : (
+          <span className="muted small">Generating QR…</span>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" className="btn small" disabled={busy} onClick={connect}>Refresh QR</button>
+          <span className="muted small">QR refreshes automatically</span>
+        </div>
       </div>
     );
   }
