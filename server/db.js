@@ -403,6 +403,7 @@ await ensureColumn('users', 'webhook_url', "VARCHAR(500) NOT NULL DEFAULT ''");
 await ensureColumn('users', 'webhook_secret', "VARCHAR(80) NOT NULL DEFAULT ''");
 await ensureColumn('users', 'avatar_url', 'MEDIUMTEXT');
 await ensureColumn('users', 'theme', "VARCHAR(30) NOT NULL DEFAULT 'purple'");
+await ensureColumn('users', 'phone', "VARCHAR(40) NOT NULL DEFAULT ''");
 await ensureColumn('users', 'owner_id', 'INT DEFAULT NULL');
 await ensureColumn('users', 'role_id', 'INT DEFAULT NULL');
 await ensureColumn('users', 'active', 'TINYINT(1) NOT NULL DEFAULT 1');

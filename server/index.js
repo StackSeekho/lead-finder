@@ -117,6 +117,7 @@ api.post('/signup', async (req, res) => {
   const b = req.body || {};
   const name = str(b.name, 120);
   const email = str(b.email, 255).toLowerCase();
+  const phone = str(b.phone, 40);
   const password = typeof b.password === 'string' ? b.password : '';
   const companyName = str(b.company_name, 200);
   const industryObj = INDUSTRIES.find((i) => i.id === b.industry) || INDUSTRIES[0];
@@ -126,6 +127,7 @@ api.post('/signup', async (req, res) => {
 
   if (!name) return res.status(400).json({ error: 'Please enter your name.' });
   if (!validEmail(email)) return res.status(400).json({ error: 'Please enter a valid work email.' });
+  if (!phone) return res.status(400).json({ error: 'Please enter your phone number.' });
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
 
   const existing = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
@@ -133,9 +135,9 @@ api.post('/signup', async (req, res) => {
 
   const passwordHash = hashPassword(password);
   const r = await execute(
-    `INSERT INTO users (name, email, password_hash, company_name, industry, business_type, target_city, target_area, followup_days, auto_load_details, page_size, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [name, email, passwordHash, companyName, industryObj.id, businessType, targetCity, targetArea, 2, 1, 25, now()]
+    `INSERT INTO users (name, email, phone, password_hash, company_name, industry, business_type, target_city, target_area, followup_days, auto_load_details, page_size, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [name, email, phone, passwordHash, companyName, industryObj.id, businessType, targetCity, targetArea, 2, 1, 25, now()]
   );
   const userId = Number(r.insertId);
   await seedUserTemplates(userId, industryObj.name);

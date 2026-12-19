@@ -3044,3 +3044,85 @@ code { background: #eef1f6; padding: 1px 5px; border-radius: 4px; font-size: 12.
 @media (max-width: 600px) {
   .lp-footer-inner { grid-template-columns: 1fr; }
 }
+
+
+/* ---------- Dedicated Login / Register Pages ---------- */
+.lp-auth-shell {
+  min-height: calc(100vh - 280px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px 64px;
+  background:
+    radial-gradient(circle at 12% 85%, rgba(196, 181, 253, 0.35), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(221, 214, 254, 0.45), transparent 44%),
+    linear-gradient(180deg, #fafaff 0%, #f3f0ff 100%);
+}
+.lp-auth-head {
+  text-align: center;
+  margin-bottom: 24px;
+  max-width: 520px;
+}
+.lp-auth-head h1 {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+  margin: 0 0 8px;
+}
+.lp-auth-head p {
+  font-size: 14.5px;
+  color: #475569;
+  margin: 0;
+}
+.lp-auth-card {
+  width: 100%;
+  max-width: 470px;
+  background: #fff;
+  border: 1px solid #e6e8f0;
+  border-radius: 18px;
+  padding: 28px;
+  box-shadow: 0 20px 45px -16px rgba(76, 29, 149, 0.16);
+}
+.lp-pw-wrap {
+  position: relative;
+}
+.lp-pw-wrap input {
+  padding-right: 40px;
+}
+.lp-pw-eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lp-pw-eye:hover { color: #0f172a; }
+.lp-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 0 14px;
+  font-size: 13px;
+}
+.lp-auth-switch {
+  text-align: center;
+  margin-top: 16px;
+  font-size: 13px;
+  color: #475569;
+}
+.lp-auth-switch a {
+  color: #6d28d9;
+  font-weight: 700;
+  text-decoration: none;
+}
+.lp-auth-switch a:hover { text-decoration: underline; }

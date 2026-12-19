@@ -22,7 +22,7 @@ export async function getSessionUser(req) {
   const row = await queryOne(
     `SELECT u.id, u.name, u.email, u.company_name, u.industry, u.business_type,
             u.target_city, u.target_area, u.followup_days, u.auto_load_details,
-            u.page_size, u.created_at, u.avatar_url, u.theme,
+            u.page_size, u.created_at, u.avatar_url, u.theme, u.phone,
             u.owner_id, u.role_id, u.active,
             u.places_api_key, u.serper_api_key, u.apollo_api_key, u.hunter_api_key, u.anthropic_api_key, u.booking_link
      FROM sessions s
