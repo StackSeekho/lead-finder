@@ -6,11 +6,11 @@ import { query, queryOne, execute, now } from './db.js';
 import { validTimezone, validHm } from './tz.js';
 import { smtpReady, verifySmtp, sendEmail, verifyImap } from './mailer.js';
 import {
-  normalizePhone, verifyCloud, sendOwnerWhatsApp, startPersonal, stopPersonal, personalStatus,
+  normalizePhone, verifyCloud, sendOwnerWhatsApp, ownerSettings, startPersonal, stopPersonal, personalStatus,
   validCloudSignature, handleCloudWebhook, whatsappReady, connectionReady,
 } from './whatsapp.js';
 import {
-  LIMITS, loadSettings, loadConnections, buildQueue, approveMessages, dailyStats, checkEmailReplies, sendSummary, suppress,
+  LIMITS, whatsappCapacity, loadSettings, loadConnections, buildQueue, approveMessages, dailyStats, checkEmailReplies, sendSummary, suppress,
 } from './outreach.js';
 
 const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -89,6 +89,9 @@ export function registerOutreachRoutes(api) {
       return t ? id : null;
     };
 
+    // Count every enabled number, connected or not, so saving while a phone is offline keeps the limit.
+    const waCapacity = whatsappCapacity((await loadConnections(uid)).filter((c) => c.enabled), waMode) || LIMITS.whatsapp.personal;
+
     // Secrets: keep the saved value unless a new one is typed, or the clear flag is sent.
     const secret = (field, plainKey, current) => {
       if (b[`clear_${field}`]) return '';
@@ -107,7 +110,7 @@ export function registerOutreachRoutes(api) {
       email_template_id: await tplId(b.email_template_id, 'email'),
       email_followup_template_id: await tplId(b.email_followup_template_id, 'email'),
       whatsapp_enabled: bit(b.whatsapp_enabled),
-      whatsapp_daily_limit: int(b.whatsapp_daily_limit, 20, 1, Math.max(1, LIMITS.whatsapp[waMode] || 1)),
+      whatsapp_daily_limit: int(b.whatsapp_daily_limit, 20, 1, waCapacity),
       whatsapp_template_id: await tplId(b.whatsapp_template_id, 'whatsapp'),
       whatsapp_followup_template_id: await tplId(b.whatsapp_followup_template_id, 'whatsapp'),
       followup_enabled: bit(b.followup_enabled),
@@ -206,7 +209,14 @@ export function registerOutreachRoutes(api) {
   api.post('/outreach/test-summary', async (req, res) => {
     try {
       const via = await sendSummary(req.user.id);
-      if (!via) return res.status(400).json({ error: 'Set up WhatsApp (with your number) or SMTP first, so the report has somewhere to go.' });
+      if (!via) {
+        const s = await loadSettings(req.user.id);
+        return res.status(400).json({
+          error: normalizePhone(s.notify_phone)
+            ? 'No WhatsApp number is connected right now, and email is not set up. Connect one in Settings → WhatsApp & Email.'
+            : 'Enter your WhatsApp number under Notifications & Alerts, or set up email in Settings → WhatsApp & Email.',
+        });
+      }
       res.json({ ok: true, message: `Today's report was sent by ${via}.` });
     } catch (e) {
       res.status(400).json({ error: e.message });
@@ -354,15 +364,7 @@ export function registerOutreachRoutes(api) {
       if (conn.mode === 'cloud') {
         label = await verifyCloud({ wa_cloud_phone_id: conn.cloud_phone_id, waCloudToken: conn.cloudToken });
       }
-      await sendOwnerWhatsApp({
-        user_id: req.user.id,
-        wa_mode: conn.mode,
-        wa_cloud_phone_id: conn.cloud_phone_id,
-        waCloudToken: conn.cloudToken,
-        wa_cloud_notify_template: conn.cloud_notify_template,
-        wa_cloud_lang: conn.cloud_lang,
-        session_key: conn.session_key,
-      }, phone, `Lead Finder: test from "${conn.label}".`);
+      await sendOwnerWhatsApp(ownerSettings(conn), phone, `Lead Finder: test from "${conn.label}".`);
       res.json({ ok: true, message: `Test message sent to +${phone} via ${label}.` });
     } catch (e) {
       res.status(400).json({ error: `Test failed: ${e.message}` });
@@ -463,11 +465,13 @@ export function registerWebhooks(app) {
 
   router.get('/whatsapp/:uid', async (req, res) => {
     const uid = Number(req.params.uid);
-    const row = uid ? await queryOne('SELECT wa_cloud_verify_token FROM outreach_settings WHERE user_id = ?', [uid]) : null;
-    const token = String(req.query['hub.verify_token'] || '');
-    if (req.query['hub.mode'] === 'subscribe' && row?.wa_cloud_verify_token
-        && token.length === row.wa_cloud_verify_token.length
-        && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(row.wa_cloud_verify_token))) {
+    // Each Cloud number has its own verify token; the old single-number settings may have one too.
+    const rows = uid ? await query(
+      `SELECT cloud_verify_token AS t FROM whatsapp_connections WHERE user_id = ? AND mode = 'cloud'
+       UNION SELECT wa_cloud_verify_token FROM outreach_settings WHERE user_id = ?`, [uid, uid]) : [];
+    const token = Buffer.from(String(req.query['hub.verify_token'] || ''));
+    const known = rows.map((r) => Buffer.from(r.t || '')).some((t) => t.length > 0 && t.length === token.length && crypto.timingSafeEqual(t, token));
+    if (req.query['hub.mode'] === 'subscribe' && known) {
       return res.type('text/plain').send(String(req.query['hub.challenge'] || ''));
     }
     res.sendStatus(403);
@@ -476,8 +480,10 @@ export function registerWebhooks(app) {
   router.post('/whatsapp/:uid', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
     const uid = Number(req.params.uid);
     const s = uid ? await loadSettings(uid) : null;
-    if (!s?.exists || s.wa_mode !== 'cloud') return res.sendStatus(404);
-    if (!validCloudSignature(s.waCloudAppSecret, req.body, req.get('X-Hub-Signature-256'))) return res.sendStatus(401);
+    const secrets = uid ? (await loadConnections(uid)).filter((c) => c.mode === 'cloud' && c.enabled).map((c) => c.cloudAppSecret) : [];
+    if (s?.wa_mode === 'cloud') secrets.push(s.waCloudAppSecret);
+    if (!secrets.length) return res.sendStatus(404);
+    if (!secrets.some((x) => validCloudSignature(x, req.body, req.get('X-Hub-Signature-256')))) return res.sendStatus(401);
     res.sendStatus(200); // answer Meta quickly, then process
     try {
       await handleCloudWebhook(uid, JSON.parse(req.body.toString('utf8')));

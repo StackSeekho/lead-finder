@@ -300,8 +300,9 @@ export default function Outreach() {
   const st = d.stats;
   const connections = d.connections || [];
   const readyConns = connections.filter((c) => c.ready);
-  const waMax = readyConns.length
-    ? readyConns.reduce((sum, c) => sum + (Number(c.daily_limit) || 20), 0)
+  const enabledConns = connections.filter((c) => c.enabled);
+  const waMax = enabledConns.length
+    ? enabledConns.reduce((sum, c) => sum + (Number(c.daily_limit) || 20), 0)
     : (f.limits?.whatsapp?.[f.wa_mode] || 30);
   const templates = d.templates || [];
   const tplOptions = (channel) => [

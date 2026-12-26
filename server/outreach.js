@@ -6,7 +6,7 @@ import { localNow, zonedToUtc, validTimezone } from './tz.js';
 import { checkEmail, fireWebhook } from './leads-core.js';
 import { smtpReady, sendEmail, imapReady, fetchNewMail } from './mailer.js';
 import {
-  normalizePhone, whatsappReady, sendLeadWhatsApp, sendOwnerWhatsApp, setIncomingHandler,
+  normalizePhone, whatsappReady, sendLeadWhatsApp, sendOwnerWhatsApp, ownerSettings, setIncomingHandler,
   connectionReady, pickConnectionForLead, sendViaConnection,
 } from './whatsapp.js';
 
@@ -158,8 +158,10 @@ function spreadTimes(n, from, to, minGapMs) {
   });
 }
 
-function minGap(s, channel) {
-  if (channel === 'whatsapp' && s.wa_mode === 'personal') return 3 * 60 * 1000;
+function minGap(s, channel, connections) {
+  // Slower for personal numbers: quick bursts are what gets them banned.
+  const personal = connections.length ? connections.some((c) => c.enabled && c.mode === 'personal') : s.wa_mode === 'personal';
+  if (channel === 'whatsapp' && personal) return 3 * 60 * 1000;
   return 60 * 1000;
 }
 
@@ -172,9 +174,15 @@ async function countToday(userId, channel, fromIso) {
   return Number(r?.n || 0);
 }
 
-function channelLimit(s, channel) {
+/** Most WhatsApp messages a day these numbers may send together (or the old single-number mode's limit). */
+export function whatsappCapacity(connections, waMode) {
+  if (!connections.length) return LIMITS.whatsapp[waMode] ?? 0;
+  return connections.reduce((sum, c) => sum + Math.min(LIMITS.whatsapp[c.mode] || 30, Number(c.daily_limit) || 20), 0);
+}
+
+function channelLimit(s, channel, readyConns = []) {
   if (channel === 'email') return Math.min(LIMITS.email, Number(s.email_daily_limit) || 0);
-  return Math.min(LIMITS.whatsapp[s.wa_mode] ?? 0, Number(s.whatsapp_daily_limit) || 0);
+  return Math.min(whatsappCapacity(readyConns, s.wa_mode), Number(s.whatsapp_daily_limit) || 0);
 }
 
 async function contactFor(lead, channel) {
@@ -220,10 +228,7 @@ export async function buildQueue(userId, { force = false } = {}) {
   else if (s.whatsapp_enabled) result.skipped.push('WhatsApp is on but no WhatsApp connection is active.');
 
   for (const channel of channels) {
-    const waTotalLimit = readyConns.length
-      ? readyConns.reduce((sum, c) => sum + Math.min(LIMITS.whatsapp[c.mode] || 30, Number(c.daily_limit) || 20), 0)
-      : channelLimit(s, 'whatsapp');
-    let remaining = (channel === 'email' ? channelLimit(s, 'email') : waTotalLimit) - (await countToday(userId, channel, dayStartIso));
+    let remaining = channelLimit(s, channel, readyConns) - (await countToday(userId, channel, dayStartIso));
     if (remaining <= 0) continue;
     const picks = [];
 
@@ -268,7 +273,7 @@ export async function buildQueue(userId, { force = false } = {}) {
       }
     }
 
-    const times = spreadTimes(picks.length, start, end, minGap(s, channel));
+    const times = spreadTimes(picks.length, start, end, minGap(s, channel, connections));
     for (let i = 0; i < picks.length; i += 1) {
       const { lead, to, tpl: t, kind, connectionId } = picks[i];
       await execute(
@@ -301,9 +306,10 @@ export async function approveMessages(userId, ids) {
   const { end } = windowFor(s, today);
   const from = Date.now() + 30 * 1000;
   const to = end > from + 30 * 60 * 1000 ? end : from + 2 * 3600 * 1000;
+  const connections = await loadConnections(userId);
   for (const channel of ['email', 'whatsapp']) {
     const list = rows.filter((r) => r.channel === channel);
-    const times = spreadTimes(list.length, from, to, minGap(s, channel));
+    const times = spreadTimes(list.length, from, to, minGap(s, channel, connections));
     for (let i = 0; i < list.length; i += 1) {
       await execute("UPDATE outreach_messages SET status = 'queued', scheduled_at = ?, updated_at = ? WHERE id = ?", [times[i], now(), list[i].id]);
     }
@@ -413,15 +419,29 @@ export async function sendDue() {
 export async function notifyOwner(userId, text, s = null) {
   s = s || (await loadSettings(userId));
   const phone = normalizePhone(s.notify_phone);
-  if (phone && whatsappReady(s)) {
-    await sendOwnerWhatsApp(s, phone, text);
-    return 'whatsapp';
+  let waError = null;
+  if (phone) {
+    // Any connected number can carry the notice. Try the ones sure to deliver first: a Cloud number
+    // without a notification template only reaches the owner within 24 hours of their last message.
+    const ready = (await loadConnections(userId)).filter(connectionReady);
+    const sure = (c) => c.mode === 'personal' || Boolean(c.cloud_notify_template);
+    const routes = [...ready.filter(sure), ...ready.filter((c) => !sure(c))].map(ownerSettings);
+    if (!routes.length && whatsappReady(s)) routes.push(s);
+    for (const route of routes) {
+      try {
+        await sendOwnerWhatsApp(route, phone, text);
+        return 'whatsapp';
+      } catch (e) {
+        waError = e;
+      }
+    }
   }
   const user = await queryOne('SELECT email FROM users WHERE id = ?', [userId]);
   if (smtpReady(s) && user?.email) {
     await sendEmail(s, { to: user.email, subject: text.split('\n')[0].slice(0, 120), text });
     return 'email';
   }
+  if (waError) throw waError;
   return '';
 }
 

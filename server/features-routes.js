@@ -296,7 +296,7 @@ export function registerFeatureRoutes(api) {
          (SELECT COUNT(*) FROM leads l WHERE l.user_id = u.id AND l.replied_at >= ?) AS replies_30d,
          (SELECT MAX(created_at) FROM activities a WHERE a.user_id = u.id) AS last_active,
          (SELECT enabled FROM outreach_settings o WHERE o.user_id = u.id) AS outreach_on,
-         (SELECT wa_mode FROM outreach_settings o WHERE o.user_id = u.id) AS wa_mode,
+         (SELECT GROUP_CONCAT(DISTINCT c.mode) FROM whatsapp_connections c WHERE c.user_id = u.id AND c.enabled = 1) AS wa_mode,
          (SELECT enabled FROM automation_rules r WHERE r.user_id = u.id) AS autopilot_on,
          (u.places_api_key IS NOT NULL AND u.places_api_key <> '') AS own_places_key
        FROM users u ORDER BY u.id DESC LIMIT 500`,

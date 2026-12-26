@@ -396,6 +396,19 @@ export async function sendLeadWhatsApp(s, phone, { text, templateName, params })
   throw new Error('WhatsApp is not set up.');
 }
 
+/** The settings shape sendOwnerWhatsApp() expects, built from one saved connection. */
+export function ownerSettings(conn) {
+  return {
+    user_id: conn.user_id,
+    wa_mode: conn.mode,
+    wa_cloud_phone_id: conn.cloud_phone_id,
+    waCloudToken: conn.cloudToken,
+    wa_cloud_notify_template: conn.cloud_notify_template,
+    wa_cloud_lang: conn.cloud_lang,
+    session_key: conn.session_key || `conn-${conn.id}`,
+  };
+}
+
 /**
  * Send a notification to the tenant's own number.
  * Cloud mode: uses the notification template if set (works any time), else plain text
