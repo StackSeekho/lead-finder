@@ -17,6 +17,7 @@ import Import from './pages/Import.jsx';
 import Admin from './pages/Admin.jsx';
 import Teams from './pages/Teams.jsx';
 import Settings from './pages/Settings.jsx';
+import { Privacy, Refunds, Terms } from './pages/public/Legal.jsx';
 
 const Icon = ({ d }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -99,6 +100,9 @@ export default function App() {
   else if (p === '/teams') page = can('teams') ? <Teams /> : denied('Teams & Permissions');
   else if (p === '/admin' && me.isAdmin) page = <Admin />;
   else if (p === '/settings') page = (route.query?.tab === 'profile' || can('settings')) ? <Settings query={route.query} onSaved={load} /> : denied('Settings');
+  else if (p === '/terms') page = <Terms />;
+  else if (p === '/privacy') page = <Privacy />;
+  else if (p === '/refunds') page = <Refunds />;
   else page = can('overview') ? <Dashboard /> : denied('Overview');
 
   const on = (paths) => (paths.some((x) => p === x || (x !== '/' && p.startsWith(x + '/'))) ? 'on' : '');
