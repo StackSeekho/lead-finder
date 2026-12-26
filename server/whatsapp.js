@@ -100,7 +100,7 @@ const silentLogger = {
   trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {},
 };
 
-// sessionKey -> { sock, status, qr, me, error, retries, stopping, userId }
+// sessionKey -> { sock, status, qr, me, error, retries, starting, stopping, userId }
 const sessions = new Map();
 
 function normKey(sessionKey) {
@@ -142,8 +142,37 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
   const k = normKey(sessionKey);
   const userId = ownerUserId != null ? Number(ownerUserId) : (Number(String(sessionKey).replace(/\D/g, '')) || 0);
   const existing = sessions.get(k);
-  if (existing && ['connecting', 'qr', 'connected'].includes(existing.status)) return personalStatus(k);
+  // Check for a live socket, not the status: while waiting to reconnect (always once right after
+  // a QR scan) the status is already 'connecting' but there is no socket yet.
+  if (existing && (existing.sock || existing.starting)) return personalStatus(k);
 
+  const entry = existing || { status: 'connecting', qr: '', me: '', error: '', retries: 0, userId };
+  entry.status = 'connecting';
+  entry.stopping = false;
+  entry.starting = true;
+  if (userId) entry.userId = userId;
+  sessions.set(k, entry);
+  try {
+    await openSocket(k, entry);
+  } catch (e) {
+    entry.status = 'disconnected';
+    entry.error = e.message;
+    throw e;
+  } finally {
+    entry.starting = false;
+  }
+  return personalStatus(k);
+}
+
+/** Reconnect later, unless the session was unlinked or replaced in the meantime. */
+function reconnectLater(k, entry, ms) {
+  setTimeout(() => {
+    if (entry.stopping || sessions.get(k) !== entry) return;
+    startPersonal(k, entry.userId).catch((e) => console.error(`[WhatsApp ${k}] reconnect failed: ${e.message}`));
+  }, ms);
+}
+
+async function openSocket(k, entry) {
   const dir = sessionDir(k);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -154,11 +183,7 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
     version = undefined;
   }
 
-  const entry = existing || { status: 'connecting', qr: '', me: '', error: '', retries: 0, userId };
-  entry.status = 'connecting';
-  entry.stopping = false;
-  if (userId) entry.userId = userId;
-  sessions.set(k, entry);
+  if (entry.stopping) return; // unlinked while we were getting ready
 
   const sock = makeWASocket({
     version,
@@ -171,7 +196,10 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
   });
   entry.sock = sock;
 
-  sock.ev.on('creds.update', saveCreds);
+  let saving = Promise.resolve();
+  sock.ev.on('creds.update', () => {
+    saving = saving.then(saveCreds).catch((e) => console.error(`[WhatsApp ${k}] could not save login: ${e.message}`));
+  });
 
   sock.ev.on('connection.update', async (u) => {
     if (u.qr) {
@@ -208,9 +236,17 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
         return;
       }
       if (code === DisconnectReason.restartRequired) {
+        // Normal step right after the QR scan: log in again with the credentials just received.
         entry.status = 'connecting';
         entry.qr = '';
-        setTimeout(() => startPersonal(k, entry.userId).catch(() => {}), 300);
+        await saving;
+        reconnectLater(k, entry, 300);
+        return;
+      }
+      if (entry.qr && !state.creds.me && code === DisconnectReason.timedOut) {
+        entry.status = 'not_linked';
+        entry.qr = '';
+        entry.error = 'The QR code expired. Click Link QR for a new one.';
         return;
       }
       console.warn(`[WhatsApp ${k}] closed (code=${code || 'unknown'}): ${errMsg}`);
@@ -222,7 +258,9 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
         return;
       }
       entry.status = 'connecting';
-      setTimeout(() => startPersonal(k, entry.userId).catch(() => {}), Math.min(60000, 2000 * entry.retries));
+      entry.qr = '';
+      await saving;
+      reconnectLater(k, entry, Math.min(60000, 2000 * entry.retries));
     }
   });
 
@@ -242,8 +280,6 @@ export async function startPersonal(sessionKey, ownerUserId = null) {
         console.error('WhatsApp incoming handler error:', e.message));
     }
   });
-
-  return personalStatus(k);
 }
 
 export async function stopPersonal(sessionKey, { logout = false } = {}) {

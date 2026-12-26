@@ -43,6 +43,7 @@ function PersonalQrPanel({ conn, onUpdated, onMsg }) {
   };
 
   const logout = async () => {
+    clearTimeout(timer.current);
     if (!window.confirm(`Unlink "${conn.label}" from Lead Finder?`)) return;
     setBusy(true);
     try {
@@ -83,7 +84,14 @@ function PersonalQrPanel({ conn, onUpdated, onMsg }) {
       </div>
     );
   }
-  if (st.status === 'connecting') return <span className="muted small">Connecting…</span>;
+  if (st.status === 'connecting') {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className="muted small">Connecting…</span>
+        <button type="button" className="btn small" disabled={busy} onClick={logout}>Cancel</button>
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       <span className="muted small">{st.status === 'disconnected' ? 'Disconnected' : 'Not linked'}</span>
