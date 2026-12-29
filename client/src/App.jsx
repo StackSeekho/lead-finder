@@ -11,6 +11,7 @@ import Lead from './pages/Lead.jsx';
 import Templates from './pages/Templates.jsx';
 import Automation from './pages/Automation.jsx';
 import Outreach from './pages/Outreach.jsx';
+import Inbox from './pages/Inbox.jsx';
 import Pipeline from './pages/Pipeline.jsx';
 import Analytics from './pages/Analytics.jsx';
 import Import from './pages/Import.jsx';
@@ -30,6 +31,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [navOpen, setNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const profileRef = useRef(null);
   const route = useRoute();
 
@@ -64,6 +66,19 @@ export default function App() {
     return () => document.removeEventListener('mousedown', onDoc);
   }, [profileOpen]);
 
+  // Unread WhatsApp replies for the menu badge. The Inbox page reports changes itself through 'lf-unread'.
+  const perm = me?.permissions || [];
+  const seesInbox = Boolean(me?.loggedIn) && (perm.includes('*') || perm.includes('inbox'));
+  useEffect(() => {
+    if (!seesInbox) return undefined;
+    const check = () => { if (!document.hidden) api.get('/inbox/unread').then((r) => setUnread(r.unread)).catch(() => {}); };
+    const on = (e) => setUnread(e.detail);
+    check();
+    const t = setInterval(check, 30000);
+    window.addEventListener('lf-unread', on);
+    return () => { clearInterval(t); window.removeEventListener('lf-unread', on); };
+  }, [seesInbox]);
+
   if (error) return <main><div className="flash err">Could not reach the server: {error}</div></main>;
   if (!me) return <main className="center muted">Loading workspace…</main>;
   if (!me.loggedIn) return <PortalAuth me={me} onDone={load} />;
@@ -90,6 +105,7 @@ export default function App() {
   if (p.startsWith('/lead/')) page = can('leads') ? <Lead id={p.slice(6)} key={p} /> : denied('Leads');
   else if (p === '/search') page = can('search') ? <Search query={route.query} /> : denied('Discover Leads');
   else if (p === '/leads') page = can('leads') ? <Leads mode="leads" query={route.query} /> : denied('Leads');
+  else if (p === '/inbox') page = can('inbox') ? <Inbox query={route.query} /> : denied('Inbox');
   else if (p === '/followups') page = can('followups') ? <Followups query={route.query} /> : denied('Follow-ups');
   else if (p === '/templates') page = can('templates') ? <Templates query={route.query} /> : denied('Templates');
   else if (p === '/automation') page = can('automation') ? <Automation /> : denied('Automation');
@@ -142,6 +158,13 @@ export default function App() {
                 <Icon d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm14 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                 <span>Leads</span>
                 {me.counts?.leads > 0 && <span className="nav-badge">{me.counts.leads}</span>}
+              </a>
+            )}
+            {can('inbox') && (
+              <a href="#/inbox" className={`nav-item ${on(['/inbox'])}`}>
+                <Icon d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z" />
+                <span>Inbox</span>
+                {unread > 0 && <span className="nav-badge" aria-label={`${unread} unread`}>{unread}</span>}
               </a>
             )}
             {can('pipeline') && (

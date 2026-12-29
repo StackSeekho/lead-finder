@@ -5,6 +5,7 @@ export const TEAM_MODULES = [
   { id: 'overview', label: 'Overview Dashboard', desc: 'KPIs, recent leads & charts' },
   { id: 'search', label: 'Discover Leads', desc: 'Search Google, IndiaMART, TradeIndia & more' },
   { id: 'leads', label: 'Leads', desc: 'View, edit, shortlist & message leads' },
+  { id: 'inbox', label: 'WhatsApp Inbox', desc: 'Read customer chats & send replies' },
   { id: 'pipeline', label: 'Pipeline', desc: 'Manage Kanban stages & lead movement' },
   { id: 'followups', label: 'Follow-ups', desc: 'Schedule and complete follow-ups' },
   { id: 'templates', label: 'Message Templates', desc: 'Create & manage WhatsApp/Email templates' },
@@ -37,12 +38,12 @@ async function ensureDefaultRoles(ownerId) {
     {
       name: 'Manager',
       description: 'Manage leads, pipeline, templates, automation, outreach, and analytics.',
-      permissions: ['overview', 'search', 'leads', 'pipeline', 'followups', 'templates', 'automation', 'outreach', 'analytics'],
+      permissions: ['overview', 'search', 'leads', 'inbox', 'pipeline', 'followups', 'templates', 'automation', 'outreach', 'analytics'],
     },
     {
       name: 'Sales Executive',
       description: 'Work on assigned leads, pipeline stages, follow-ups, and templates.',
-      permissions: ['overview', 'leads', 'pipeline', 'followups', 'templates'],
+      permissions: ['overview', 'leads', 'inbox', 'pipeline', 'followups', 'templates'],
     },
     {
       name: 'Viewer',

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import QRCode from 'qrcode';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from 'baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, normalizeMessageContent } from 'baileys';
 import { ROOT } from './config.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -26,6 +26,12 @@ let onIncoming = async () => {};
 export function setIncomingHandler(fn) {
   onIncoming = fn;
 }
+let onDelivery = async () => {};
+export function setDeliveryHandler(fn) {
+  onDelivery = fn;
+}
+
+const withCaption = (label, caption) => (caption ? `[${label}] ${caption}` : `[${label}]`);
 
 // ---------- Cloud API ----------
 async function graph(token, url, body) {
@@ -79,15 +85,42 @@ export function validCloudSignature(appSecret, rawBody, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** Pull incoming text messages out of a Cloud API webhook body and pass them on. */
+/** What a Cloud API message says, as text. Files are shown as a label. '' means nothing to show. */
+function cloudText(m) {
+  switch (m.type) {
+    case 'text': return m.text?.body || '';
+    case 'button': return m.button?.text || '';
+    case 'interactive': return m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || '[Form reply]';
+    case 'image': return withCaption('Photo', m.image?.caption);
+    case 'video': return withCaption('Video', m.video?.caption);
+    case 'document': return withCaption('Document', m.document?.caption || m.document?.filename);
+    case 'audio': return '[Voice message]';
+    case 'sticker': return '[Sticker]';
+    case 'location': return withCaption('Location', m.location?.name || m.location?.address);
+    case 'contacts': return '[Contact card]';
+    case 'reaction': return m.reaction?.emoji ? `Reacted ${m.reaction.emoji}` : '';
+    case 'system': return '';
+    default: return '[Unsupported message]';
+  }
+}
+
+/** Pull incoming messages and delivery receipts out of a Cloud API webhook body and pass them on. */
 export async function handleCloudWebhook(userId, body) {
   for (const entry of body?.entry || []) {
     for (const change of entry.changes || []) {
       const value = change.value || {};
       for (const m of value.messages || []) {
-        const text = m.text?.body || m.button?.text || m.interactive?.button_reply?.title || `[${m.type} message]`;
+        const text = cloudText(m);
+        if (!text) continue;
         const name = value.contacts?.find((c) => c.wa_id === m.from)?.profile?.name || '';
-        await onIncoming(userId, { phone: normalizePhone(m.from), text, name, via: 'cloud' });
+        await onIncoming(userId, {
+          phone: normalizePhone(m.from), text, name, via: 'cloud',
+          id: m.id, timestamp: m.timestamp, cloudPhoneId: value.metadata?.phone_number_id,
+        });
+      }
+      for (const st of value.statuses || []) {
+        const err = st.errors?.[0];
+        await onDelivery(userId, st.id, st.status, err ? (err.error_data?.details || err.message || err.title || 'Not delivered') : '');
       }
     }
   }
@@ -120,6 +153,26 @@ export function personalStatus(sessionKey) {
     return { status: linked ? 'disconnected' : 'not_linked', qr: '', me: '' };
   }
   return { status: s.status, qr: s.qr, me: s.me, error: s.error || '' };
+}
+
+/** What a personal WhatsApp message says, as text. '' for things that aren't messages (edits, deletes, key exchange). */
+function personalText(message) {
+  const c = normalizeMessageContent(message);
+  if (!c) return '';
+  if (c.conversation) return c.conversation;
+  if (c.extendedTextMessage) return c.extendedTextMessage.text || '';
+  if (c.buttonsResponseMessage) return c.buttonsResponseMessage.selectedDisplayText || '';
+  if (c.templateButtonReplyMessage) return c.templateButtonReplyMessage.selectedDisplayText || '';
+  if (c.listResponseMessage) return c.listResponseMessage.title || '';
+  if (c.imageMessage) return withCaption('Photo', c.imageMessage.caption);
+  if (c.videoMessage) return withCaption('Video', c.videoMessage.caption);
+  if (c.documentMessage) return withCaption('Document', c.documentMessage.caption || c.documentMessage.fileName);
+  if (c.audioMessage) return '[Voice message]';
+  if (c.stickerMessage) return '[Sticker]';
+  if (c.locationMessage || c.liveLocationMessage) return '[Location]';
+  if (c.contactMessage || c.contactsArrayMessage) return '[Contact card]';
+  if (c.reactionMessage) return c.reactionMessage.text ? `Reacted ${c.reactionMessage.text}` : '';
+  return '';
 }
 
 async function pnFromKey(sock, key) {
@@ -193,6 +246,8 @@ async function openSocket(k, entry) {
     markOnlineOnConnect: false,
     syncFullHistory: false,
     printQRInTerminal: false,
+    // Messages we send are saved by the code that sends them. Without this they would come back as "sent from the phone".
+    emitOwnEvents: false,
   });
   entry.sock = sock;
 
@@ -265,19 +320,31 @@ async function openSocket(k, entry) {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    // 'notify' is live; 'append' is what arrived while this server was offline. Repeats are dropped when saving.
+    if (type !== 'notify' && type !== 'append') return;
     for (const m of messages) {
-      if (m.key.fromMe || !m.message) continue;
+      if (!m.message) continue;
       const jid = m.key.remoteJid || '';
       if (jid.endsWith('@g.us') || jid === 'status@broadcast' || jid.endsWith('@newsletter')) continue;
-      const text = m.message.conversation
-        || m.message.extendedTextMessage?.text
-        || m.message.buttonsResponseMessage?.selectedDisplayText
-        || '[media message]';
+      const text = personalText(m.message);
+      if (!text) continue;
       const phone = await pnFromKey(sock, m.key);
       if (!phone) continue;
-      await onIncoming(entry.userId, { phone, text, name: m.pushName || '', via: 'personal' }).catch((e) =>
-        console.error('WhatsApp incoming handler error:', e.message));
+      await onIncoming(entry.userId, {
+        phone, text, name: m.key.fromMe ? '' : m.pushName || '', via: 'personal',
+        id: m.key.id, timestamp: m.messageTimestamp, fromMe: Boolean(m.key.fromMe), sessionKey: k,
+      }).catch((e) => console.error('WhatsApp incoming handler error:', e.message));
+    }
+  });
+
+  sock.ev.on('messages.update', async (updates) => {
+    for (const { key, update } of updates) {
+      if (!key.fromMe || update.status == null) continue;
+      // Baileys: 0 error, 3 delivered, 4 read, 5 played
+      const state = update.status === 0 ? 'failed' : update.status >= 4 ? 'read' : update.status === 3 ? 'delivered' : '';
+      if (!state) continue;
+      await onDelivery(entry.userId, key.id, state, state === 'failed' ? 'WhatsApp did not accept this message' : '').catch((e) =>
+        console.error('WhatsApp delivery handler error:', e.message));
     }
   });
 }
@@ -374,6 +441,14 @@ export async function sendViaConnection(c, phone, { text, templateName, params }
     return personalSend(c.session_key || `conn-${c.id}`, phone, text);
   }
   throw new Error('Unsupported WhatsApp connection mode.');
+}
+
+/** Send free text (a reply, not a template). On Cloud API Meta only delivers it within 24 hours of the customer's last message. */
+export async function sendTextViaConnection(c, phone, text) {
+  if (c.mode === 'cloud') {
+    return cloudSend({ wa_cloud_phone_id: c.cloud_phone_id, waCloudToken: c.cloudToken }, phone, { type: 'text', text: { body: text, preview_url: true } });
+  }
+  return personalSend(c.session_key || `conn-${c.id}`, phone, text);
 }
 
 // ---------- one entry point for the rest of the app ----------

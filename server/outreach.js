@@ -6,9 +6,10 @@ import { localNow, zonedToUtc, validTimezone } from './tz.js';
 import { checkEmail, fireWebhook } from './leads-core.js';
 import { smtpReady, sendEmail, imapReady, fetchNewMail } from './mailer.js';
 import {
-  normalizePhone, whatsappReady, sendLeadWhatsApp, sendOwnerWhatsApp, ownerSettings, setIncomingHandler,
+  normalizePhone, whatsappReady, sendLeadWhatsApp, sendOwnerWhatsApp, ownerSettings, setIncomingHandler, setDeliveryHandler,
   connectionReady, pickConnectionForLead, sendViaConnection,
 } from './whatsapp.js';
+import { saveInboxMessage, isOutreachMessage, setDelivery, messageTime } from './inbox.js';
 
 export const LIMITS = {
   email: 200,
@@ -526,7 +527,7 @@ async function markReplied(userId, lead, channel, detail, text, stop) {
   }
 }
 
-async function onWhatsAppIncoming(userId, { phone, text, name }) {
+async function onWhatsAppIncoming(userId, { phone, text, name, id, timestamp, fromMe, sessionKey, cloudPhoneId }) {
   if (!phone) return;
   const s = await loadSettings(userId);
   if (normalizePhone(s.notify_phone) === phone) return; // the owner's own chat
@@ -538,9 +539,20 @@ async function onWhatsAppIncoming(userId, { phone, text, name }) {
     [userId, `%${last10}`]
   );
   if (!lead) return; // not one of this tenant's leads: an ordinary chat
+
+  if (fromMe && (await isOutreachMessage(userId, id))) return; // the same phone linked twice: already saved when sent
+  const conn = (await loadConnections(userId)).find((c) => (sessionKey
+    ? c.mode === 'personal' && (c.session_key || `conn-${c.id}`) === sessionKey
+    : c.mode === 'cloud' && cloudPhoneId && c.cloud_phone_id === String(cloudPhoneId)));
+  const isNew = await saveInboxMessage(userId, lead.id, {
+    connectionId: conn?.id, direction: fromMe ? 'out' : 'in', source: fromMe ? 'phone' : 'customer',
+    phone, text, providerId: id, sentAt: messageTime(timestamp),
+  });
+  if (!isNew || fromMe) return;
   await markReplied(userId, lead, 'whatsapp', `Replied on WhatsApp${name ? ` (${name})` : ''}: ${text.slice(0, 500)}`, text, STOP_RE.test(text));
 }
 setIncomingHandler(onWhatsAppIncoming);
+setDeliveryHandler(setDelivery);
 
 export async function checkEmailReplies(userId) {
   const s = await loadSettings(userId);

@@ -17,6 +17,7 @@ import { validHm, localNow, zonedToUtc } from './tz.js';
 import { insertLead, refreshLeadKeys, backfillLeadKeys, fireWebhook, FLAG_LABELS, businessDomain, websiteUnknownFor } from './leads-core.js';
 import { registerPublicRoutes, registerFeatureRoutes, isAdmin } from './features-routes.js';
 import { registerTeamRoutes } from './teams-routes.js';
+import { registerInboxRoutes } from './inbox-routes.js';
 import { smtpReady, sendEmail } from './mailer.js';
 import { whatsappReady, connectionReady, normalizePhone, pickConnectionForLead, sendViaConnection, sendLeadWhatsApp } from './whatsapp.js';
 import { loadSettings, loadConnections } from './outreach.js';
@@ -171,6 +172,7 @@ registerPublicRoutes(api);
 api.use(requireAuth);
 registerFeatureRoutes(api);
 registerTeamRoutes(api);
+registerInboxRoutes(api);
 
 // ---------- account settings & integrations ----------
 api.put('/settings', async (req, res) => {

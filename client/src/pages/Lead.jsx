@@ -187,6 +187,7 @@ export default function Lead({ id }) {
               <TemplatePicker label="Email template" templates={templates} channel="email" value={emId} onChange={setEmId} />
               <p>
                 <MessageButtons big lead={lead} google={g} templates={templates} waId={waId} emId={emId} onContacted={load} />
+                {(me.permissions || ['*']).some((x) => x === '*' || x === 'inbox') && <>{' '}<a className="btn" href={`#/inbox?lead=${lead.id}`}>View chat</a></>}
               </p>
               <p className="muted small">
                 Last contacted: {lead.last_contacted_at ? fmtDate(lead.last_contacted_at, true) : 'never'} · Status: {lead.status}

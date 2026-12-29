@@ -339,6 +339,7 @@ await execute(`
 `);
 
 await ensureColumn('outreach_messages', 'connection_id', 'INT');
+await ensureColumn('outreach_messages', 'delivery', "VARCHAR(12) NOT NULL DEFAULT ''");
 
 await execute(`
   CREATE TABLE IF NOT EXISTS whatsapp_connections (
@@ -430,6 +431,42 @@ await execute(`
     INDEX password_resets_user (user_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 `);
+
+// ---------- WhatsApp inbox ----------
+const hadInbox = await queryOne("SELECT 1 AS y FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'inbox_messages'");
+await execute(`
+  CREATE TABLE IF NOT EXISTS inbox_messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    lead_id INT NOT NULL,
+    connection_id INT,
+    direction VARCHAR(3) NOT NULL,
+    source VARCHAR(20) NOT NULL DEFAULT '',
+    phone VARCHAR(20) NOT NULL DEFAULT '',
+    body TEXT NOT NULL,
+    provider_id VARCHAR(255),
+    delivery VARCHAR(12) NOT NULL DEFAULT '',
+    error TEXT,
+    sent_at VARCHAR(40) NOT NULL,
+    read_at VARCHAR(40),
+    created_at VARCHAR(40) NOT NULL,
+    UNIQUE INDEX im_provider (user_id, provider_id),
+    INDEX im_user_unread (user_id, direction, read_at),
+    INDEX im_lead (lead_id, sent_at),
+    CONSTRAINT fk_im_lead FOREIGN KEY (lead_id) REFERENCES leads(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`);
+if (!hadInbox) {
+  // Replies from before the inbox existed were only kept as a line in the lead's history. Copy them in, as read.
+  const old = await query("SELECT user_id, lead_id, detail, created_at FROM activities WHERE kind = 'reply' AND detail LIKE 'Replied on WhatsApp%' AND lead_id IN (SELECT id FROM leads)");
+  for (const a of old) {
+    const text = a.detail.replace(/^Replied on WhatsApp(?: \(.*?\))?: /, '');
+    await execute(
+      "INSERT INTO inbox_messages (user_id, lead_id, direction, source, body, sent_at, read_at, created_at) VALUES (?,?,'in','customer',?,?,?,?)",
+      [a.user_id, a.lead_id, text, a.created_at, a.created_at, a.created_at]
+    );
+  }
+}
 
 export const now = () => new Date().toISOString();
 

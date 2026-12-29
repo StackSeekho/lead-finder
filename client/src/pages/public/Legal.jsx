@@ -145,7 +145,7 @@ export function Privacy() {
       <ul>
         <li>Business name, contact person, job title, phone, email, city, area, website domain, score, notes and status.</li>
         <li>Your search history, including the results each search returned.</li>
-        <li>Messages sent, delivery status and replies. For email replies we keep the subject. For WhatsApp replies we keep up to the first 500 characters.</li>
+        <li>Messages sent, delivery status and replies. For email replies we keep the subject. For WhatsApp we keep the text of the conversation with each lead, including messages you send them from a linked phone. We don't keep photos, voice messages or files.</li>
         <li>A do-not-contact list of people who opted out.</li>
       </ul>
 
@@ -158,7 +158,7 @@ export function Privacy() {
       <h2>3. Your mailbox and WhatsApp</h2>
       <p>
         If you turn on email reply tracking, we check new messages in your inbox to find replies from your leads. If you connect WhatsApp, we check
-        incoming messages for the same reason. Messages that don't match a lead are ignored and not saved.
+        incoming messages, and messages sent from a linked phone, to show your conversations with leads in the inbox. Messages that don't match a lead are ignored and not saved.
       </p>
 
       <h2>4. Why we use data</h2>
