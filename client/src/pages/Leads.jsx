@@ -97,7 +97,7 @@ export default function Leads({ mode, query }) {
 
   const leads = data?.leads || [];
   const googleIds = leads.filter((l) => l.source_type === 'google' || !l.source_type).map((l) => l.place_id);
-  const google = useGoogleDetails(googleIds, me.settings.autoLoadDetails);
+  const google = useGoogleDetails(googleIds);
 
   const updateLead = (id, patch) => setData((d) => ({ ...d, leads: d.leads.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
 
@@ -281,6 +281,11 @@ export default function Leads({ mode, query }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   const setF = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
 
+  // Leads we have no name for. Loading them is a paid Google request each, so it waits for a click.
+  const unnamed = google.state === 'idle' ? [] : leads
+    .filter((l) => (l.source_type === 'google' || !l.source_type) && l.place_id && !l.label && !l.contact_name && !google.details[l.place_id] && !google.asked[l.place_id])
+    .map((l) => l.place_id);
+
   const nameOf = (l) => {
     const g = google.details[l.place_id];
     if (l.label) return l.label;
@@ -288,7 +293,7 @@ export default function Leads({ mode, query }) {
     if (!l.place_id) return 'Unnamed';
     if (g) return g.name || 'Unnamed';
     if (google.state === 'loading') return 'Loading…';
-    if (google.state === 'done') return 'Not found on Google';
+    if (google.asked[l.place_id]) return 'Not found on Google';
     return 'Name not loaded';
   };
 
@@ -437,9 +442,9 @@ export default function Leads({ mode, query }) {
             </button>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {!me.settings.autoLoadDetails && (
-              <button className="btn small" type="button" onClick={google.load} disabled={google.state === 'loading' || google.state === 'done'}>
-                Load Google details
+            {unnamed.length > 0 && (
+              <button className="btn small" type="button" onClick={() => google.load(unnamed)} disabled={google.state === 'loading'} title="Uses one Google request per lead">
+                Load {unnamed.length} from Google
               </button>
             )}
             <button type="button" className="btn small" disabled={aiBusy} onClick={writeAiLines} title="Writes a personal opening line for up to 10 new leads with Claude">

@@ -222,7 +222,7 @@ export default function Dashboard() {
 
   const recent = data?.recent || [];
   const googleIds = recent.filter((l) => (l.source_type === 'google' || !l.source_type) && l.place_id && (!l.label || !l.phone)).map((l) => l.place_id);
-  const google = useGoogleDetails(googleIds, me.settings.autoLoadDetails);
+  const google = useGoogleDetails(googleIds);
 
   const s = data?.summary || {};
   const total = Number(s.total || 0);

@@ -65,6 +65,8 @@ export default function Automation() {
   const [savedRule, setSavedRule] = useState(null);
   const [runs, setRuns] = useState([]);
   const [stats, setStats] = useState({ discovered: 0, messagesSent: 0, replies: 0, won: 0, discovered7d: 0, messagesSent7d: 0, replies7d: 0, won7d: 0 });
+  const [google, setGoogle] = useState({ total: 0, manual: 0, limit: null });
+  const [sendInfo, setSendInfo] = useState({});
   const [showAllRuns, setShowAllRuns] = useState(false);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
@@ -74,8 +76,12 @@ export default function Automation() {
   const load = () => {
     api.get('/automation')
       .then((d) => {
-        setRule(d.rule);
-        setSavedRule(d.rule);
+        // The sending time is edited here too, so it travels with the rule.
+        const r = { ...d.rule, send: { from: d.send.from, until: d.send.until } };
+        setRule(r);
+        setSavedRule(r);
+        setSendInfo(d.send);
+        setGoogle(d.google);
         setRuns(d.runs || []);
         if (d.stats) setStats(d.stats);
       })
@@ -150,6 +156,17 @@ export default function Automation() {
       setRunning(false);
     }
   };
+
+  const setTimes = (list) => setRule((r) => ({ ...r, run_times: list }));
+  const addTime = () => {
+    const next = ['08:00', '14:00', '18:00', '11:00', '16:00', '20:00'].find((t) => !rule.run_times.includes(t));
+    setTimes([...rule.run_times, next || '12:00']);
+  };
+  const areaCount = new Set((rule.areas || '').split(/[\n,;]+/).map((a) => a.trim()).filter(Boolean)).size;
+  const perDay = rule.run_times.length * (areaCount ? Math.min(areaCount, Number(rule.areas_per_run) || 3, 10) : 1);
+  const sendNote = !sendInfo.enabled || !(sendInfo.whatsapp || sendInfo.email)
+    ? 'Automatic sending is off, so nothing goes out until you turn it on in'
+    : sendInfo.review ? 'You approve each day’s messages before they go out. Change that in' : 'Automatic sending is on. Change it in';
 
   const visibleRuns = showAllRuns ? runs : runs.slice(0, 5);
 
@@ -328,7 +345,7 @@ export default function Automation() {
             </label>
             <div className="ap-info-box">
               <span aria-hidden="true" style={{ fontWeight: 700, flexShrink: 0 }}>ⓘ</span>
-              <span>Each run searches the next few localities, then starts over. This gets far more than one search's 60 results in a big city.</span>
+              <span>{areaCount ? 'Each run searches the next few localities, then starts over.' : 'Add localities to keep finding new leads. The same city search returns mostly the same 20 businesses every day.'}</span>
             </div>
           </div>
 
@@ -353,16 +370,59 @@ export default function Automation() {
                 <option value="weekly">Weekly</option>
               </select>
             </label>
-            <label>Run at (your local time)
-              <input type="time" value={rule.run_time || '08:00'} onChange={(e) => setRule((r) => ({ ...r, run_time: e.target.value }))} />
-            </label>
-          </div>
-
-          <div className="two">
             <label>Max new leads per run
               <input type="number" min="1" max="50" value={rule.max_per_run} onChange={(e) => setRule((r) => ({ ...r, max_per_run: e.target.value }))} />
             </label>
           </div>
+
+          <fieldset className="ap-times">
+            <legend>Find leads at</legend>
+            <div className="ap-times-row">
+              {rule.run_times.map((t, i) => (
+                <span className="ap-time" key={i}>
+                  <input type="time" required aria-label={`Fetch time ${i + 1}`} value={t} onChange={(e) => setTimes(rule.run_times.map((x, j) => (j === i ? e.target.value : x)))} />
+                  {rule.run_times.length > 1 && (
+                    <button type="button" className="btn small" aria-label={`Remove fetch time ${i + 1}`} onClick={() => setTimes(rule.run_times.filter((_, j) => j !== i))}>×</button>
+                  )}
+                </span>
+              ))}
+              {rule.run_times.length < 6 && <button type="button" className="btn small" onClick={addTime}>+ Add a time</button>}
+            </div>
+            <p className="muted small">
+              {rule.run_times.length === 1 ? 'Once' : `${rule.run_times.length} times`} on each run day.
+              {rule.sources.includes('google') && ` Uses ${perDay} Google request${perDay === 1 ? '' : 's'} on those days${areaCount ? ' (one per locality)' : ''}.`}
+            </p>
+          </fieldset>
+
+          <div className="two">
+            <label>Start sending messages at
+              <input type="time" required value={rule.send.from} onChange={(e) => setRule((r) => ({ ...r, send: { ...r.send, from: e.target.value } }))} />
+            </label>
+            <label>Stop sending at
+              <input type="time" required value={rule.send.until} onChange={(e) => setRule((r) => ({ ...r, send: { ...r.send, until: e.target.value } }))} />
+            </label>
+          </div>
+          <p className="muted small" style={{ marginTop: -6 }}>
+            Messages are spread out between these times. {sendNote} <a href="#/outreach">Outreach settings</a>
+          </p>
+          {rule.run_times.some((t) => t >= rule.send.from) && (
+            <p className="small" style={{ marginTop: -6 }}>Leads found after {rule.send.from} are messaged on the next day.</p>
+          )}
+
+          <label>Google requests by hand, per day
+            <select
+              value={rule.google_manual_limit ?? ''}
+              onChange={(e) => setRule((r) => ({ ...r, google_manual_limit: e.target.value === '' ? null : Number(e.target.value) }))}
+            >
+              <option value="">No limit</option>
+              <option value="0">None: only the times above</option>
+              {[...new Set([1, 2, 3, 5, 10, 20, 50, rule.google_manual_limit || 1])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <p className="muted small" style={{ marginTop: -6 }}>
+            Covers the Search button, Run Sweep Now and loading a lead from Google.
+            Used today: {google.total} Google request{google.total === 1 ? '' : 's'}, {google.manual} by hand.
+          </p>
 
           <label className="check" style={{ marginBottom: 10 }}>
             <input type="checkbox" checked={rule.auto_enrich} onChange={(e) => setRule((r) => ({ ...r, auto_enrich: e.target.checked }))} />

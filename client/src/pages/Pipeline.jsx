@@ -38,7 +38,7 @@ export default function Pipeline() {
     .flatMap((c) => c.leads)
     .filter((l) => (l.source_type === 'google' || !l.source_type) && l.place_id && (!l.label || !l.phone))
     .map((l) => l.place_id);
-  const google = useGoogleDetails(googleIds, me.settings.autoLoadDetails);
+  const google = useGoogleDetails(googleIds);
 
   const move = async (leadId, from, to) => {
     if (from === to) return;

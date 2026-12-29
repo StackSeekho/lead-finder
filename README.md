@@ -90,11 +90,12 @@ for cold email use a separate domain with SPF, DKIM and DMARC, and start at 20â€
 Google's Places API policies only allow you to store **place IDs**. Names, phone numbers,
 addresses, ratings and websites may not be saved in your own database. So:
 
-- Search results are shown live and never saved.
+- **This app does save search results** (Discover's recent searches, and each Auto-Pilot Google run)
+  until you clear them. Check that against Google's current policy for your use.
 - When you save a lead, the tool stores only the place ID plus whatever **you** type
   (label, contact person, phone, email, notes, city, area).
-- On the Leads page and each lead's page, the name and phone are loaded live from Google
-  (Place Details). They are shown, not stored.
+- Lead pages show the name and other details from your saved searches. If a lead isn't in one, a
+  button loads it from Google (Place Details), kept in memory for a day.
 - If you type a phone number on a lead, the tool uses yours instead of Google's.
 - Google doesn't provide email addresses. Add them yourself, for example from the business's
   website or after they reply.
@@ -131,13 +132,13 @@ Your billing account's country decides which list applies. At 20 to 30 searches 
 hundred lead views a day you stay inside the India free usage. Check your bill in the
 Google Cloud console after the first week.
 
-To spend less on details, set `AUTO_LOAD_DETAILS=false` in `.env`. The Leads page then shows
-a "Load names and phones from Google" button instead of loading on every visit, and each
-lead's own page still loads its details.
+Pages never call Google by themselves. Google is used only:
 
-Only real results are shown. A source without its API key returns no leads and asks you to add
-one: Google Places for Google Maps, Serper.dev for IndiaMART, TradeIndia, LinkedIn, Justdial and
-Sulekha, and Apollo.io for Apollo.
+- at the Auto-Pilot times you set on the Automation page (one or more a day, one request per locality);
+- when someone clicks Search, Run Sweep Now or Load from Google. "Google requests by hand, per day"
+  on the Automation page caps these; "None" leaves only the scheduled times.
+
+Repeating the same search on the same day shows the saved results.
 
 ## Set up on your Mac
 

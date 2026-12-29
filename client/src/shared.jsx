@@ -3,29 +3,41 @@ import { api } from './api.js';
 import { AppCtx } from './ctx.js';
 import { fillTemplate, hostOf, waLink, mailLink } from './messaging.js';
 
-/** Live Google details for saved leads. Shown, never stored. */
-export function useGoogleDetails(placeIds, enabled) {
+/**
+ * Google details for saved leads. Opening a page only reads what earlier searches saved, which is free.
+ * load(ids) asks Google for the ones we don't have: a paid request each, so only call it from a button.
+ */
+export function useGoogleDetails(placeIds) {
   const [details, setDetails] = useState({});
   const [state, setState] = useState('idle'); // idle | loading | done | error
+  const [asked, setAsked] = useState({}); // ids Google was asked about
   const [error, setError] = useState('');
   const key = placeIds.filter(Boolean).join(',');
+  const current = useRef(key);
+  current.current = key;
 
-  const load = () => {
-    if (!key) return;
+  const run = (ids, live) => {
+    if (!ids.length) return;
     setState('loading');
-    api.get('/details?ids=' + encodeURIComponent(key))
-      .then((j) => { setDetails(j.places || {}); setState('done'); })
-      .catch((e) => { setError(e.message); setState('error'); });
+    api.get(`/details?${live ? 'live=1&' : ''}ids=${encodeURIComponent(ids.join(','))}`)
+      .then((j) => {
+        if (current.current !== key) return; // the list changed meanwhile
+        setDetails((d) => ({ ...d, ...j.places }));
+        if (live) setAsked((a) => ({ ...a, ...Object.fromEntries(ids.map((id) => [id, true])) }));
+        setState('done');
+      })
+      .catch((e) => { if (current.current === key) { setError(e.message); setState('error'); } });
   };
 
   useEffect(() => {
     setDetails({});
+    setAsked({});
     setState('idle');
-    if (enabled) load();
+    run(key ? key.split(',') : [], false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled]);
+  }, [key]);
 
-  return { details, state, error, load };
+  return { details, state, error, asked, load: (ids) => run(ids, true) };
 }
 
 export function useTemplates() {

@@ -430,10 +430,9 @@ export default function Settings({ query = {}, onSaved }) {
                   </label>
                 </div>
 
-                <label className="check" style={{ marginBottom: 0 }}>
-                  <input type="checkbox" checked={form.auto_load_details} onChange={(e) => setForm((f) => ({ ...f, auto_load_details: e.target.checked }))} />
-                  Automatically load live Google Maps details on the Leads and Pipeline pages
-                </label>
+                <p className="muted small" style={{ margin: 0 }}>
+                  Choose when Google is searched, and how often, on the <a href="#/automation">Automation page</a>.
+                </p>
               </div>
 
               <div className="card">

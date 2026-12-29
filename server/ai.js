@@ -8,7 +8,7 @@ import { queryOne, execute, now, logActivity } from './db.js';
 import { safeFetch } from './netguard.js';
 import { consumePlatform } from './quota.js';
 import { businessDomain } from './leads-core.js';
-import { Places } from './places.js';
+import { savedDetails } from './google.js';
 import { INDUSTRIES } from './industries.js';
 
 const MODEL = 'claude-opus-5-5';
@@ -46,10 +46,7 @@ async function leadWebsite(user, lead, keys) {
   const own = businessDomain(lead.external_url) ? lead.external_url : (lead.domain ? `https://${lead.domain}` : '');
   if (own) return own;
   if (lead.source_type === 'google' && lead.place_id) {
-    const key = keys.places || config.placesApiKey;
-    if (!key) return '';
-    if (!keys.places) await consumePlatform(user.id, 'details');
-    const det = await new Places(key).details([lead.place_id]).catch(() => ({}));
+    const det = await savedDetails(user.id, [lead.place_id]);
     return det[lead.place_id]?.website || '';
   }
   return '';

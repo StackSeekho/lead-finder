@@ -47,7 +47,7 @@ export default function Lead({ id }) {
   }, [templates, lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isGoogle = Boolean(lead?.place_id && (!lead.source_type || lead.source_type === 'google'));
-  const google = useGoogleDetails(isGoogle ? [lead.place_id] : [], isGoogle);
+  const google = useGoogleDetails(isGoogle ? [lead.place_id] : []);
   const g = isGoogle ? google.details[lead.place_id] : null;
 
   if (error) return <><p><a href="#/leads">&larr; All leads</a></p><div className="flash err">{error}</div></>;
@@ -194,10 +194,13 @@ export default function Lead({ id }) {
               </p>
               {lead.place_id && (
                 <>
-                  <h2>From Google <span className="muted small">(loaded live, not stored)</span></h2>
+                  <h2>From Google <span className="muted small">(from your searches)</span></h2>
                   {google.state === 'loading' && <p className="muted">Loading…</p>}
                   {google.state === 'error' && <p className="muted">Could not load from Google: {google.error}</p>}
-                  {google.state === 'done' && !g && <p className="muted">Google no longer returns this place.</p>}
+                  {!g && google.asked[lead.place_id] && <p className="muted">Google no longer returns this place.</p>}
+                  {!g && !google.asked[lead.place_id] && (google.state === 'done' || google.state === 'error') && (
+                    <p><button type="button" className="btn small" onClick={() => google.load([lead.place_id])}>Load from Google (1 request)</button></p>
+                  )}
                   {g && (
                     <div className="g-panel">
                       {g.name && <div><strong>Name:</strong> {g.name}</div>}

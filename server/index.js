@@ -8,11 +8,12 @@ import { query, queryOne, execute, now, logActivity, seedUserTemplates } from '.
 import { Places, validPlaceId } from './places.js';
 import { SOURCE_META, VALID_SOURCES, directPortalLinks, searchSource } from './sources.js';
 import { enrichLeadFromWebsite, enrichLeadFromHunter } from './enrich.js';
-import { nextRunIso, runAutomationForUser, startScheduler } from './scheduler.js';
+import { nextRunIso, parseTimes, runAutomationForUser, startScheduler } from './scheduler.js';
+import { tenantTimezone, googleUsage, checkManualGoogle, countGoogle, saveSearchRun, todaysGoogleRun, savedDetails, fetchDetails } from './google.js';
 import { consumePlatform, searchUsesPlatform } from './quota.js';
 import { registerOutreachRoutes, registerWebhooks } from './outreach-routes.js';
 import { resumePersonalSessions } from './whatsapp.js';
-import { tenantTimezone, parseAreas } from './scheduler.js';
+import { parseAreas } from './scheduler.js';
 import { validHm, localNow, zonedToUtc } from './tz.js';
 import { insertLead, refreshLeadKeys, backfillLeadKeys, fireWebhook, FLAG_LABELS, businessDomain, websiteUnknownFor } from './leads-core.js';
 import { registerPublicRoutes, registerFeatureRoutes, isAdmin } from './features-routes.js';
@@ -257,6 +258,7 @@ api.post('/settings/integrations/test', async (req, res) => {
     if (provider === 'places') {
       const p = new Places(key);
       await p.textSearch('software company in Bengaluru');
+      await countGoogle(req.user.id);
       return res.json({ ok: true, message: 'Google Places API key is valid.' });
     }
     if (provider === 'serper') {
@@ -409,7 +411,12 @@ api.post('/dashboard/automation-toggle', async (req, res) => {
   if (os.exists) {
     await execute('UPDATE outreach_settings SET enabled = ?, updated_at = ? WHERE user_id = ?', [active, now(), uid]);
   }
-  await execute('UPDATE automation_rules SET enabled = ?, updated_at = ? WHERE user_id = ?', [active, now(), uid]);
+  const rule = await queryOne('SELECT enabled, frequency, run_time, run_times FROM automation_rules WHERE user_id = ?', [uid]);
+  if (rule && Boolean(rule.enabled) !== Boolean(active)) {
+    // Start from the next planned time. An old next_run_at would make it run at once.
+    const nextAt = active ? nextRunIso(rule.frequency, parseTimes(rule.run_times, rule.run_time), await tenantTimezone(uid)) : null;
+    await execute('UPDATE automation_rules SET enabled = ?, next_run_at = ?, updated_at = ? WHERE user_id = ?', [active, nextAt, now(), uid]);
+  }
   res.json({ ok: true, active: Boolean(active) });
 });
 
@@ -439,6 +446,26 @@ function runPlaces(run) {
   return list.map((p) => (p.website && !businessDomain(p.website) ? { ...p, website: '' } : p));
 }
 
+/** A saved search in the shape the Discover page uses, or null. */
+async function savedSearch(userId, id) {
+  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ? AND demo = 0', [id, userId]);
+  if (!run) return null;
+  const places = runPlaces(run);
+  return {
+    runId: run.id,
+    createdAt: run.created_at,
+    source: run.source,
+    type: run.business_type,
+    city: run.city,
+    area: run.area,
+    query: run.query_text,
+    next: run.next_token || null,
+    places,
+    saved: await savedMapFor(userId, places),
+    portalLinks: directPortalLinks({ type: run.business_type, city: run.city, area: run.area }),
+  };
+}
+
 api.get('/search', async (req, res) => {
   const source = VALID_SOURCES.includes(q(req, 'source')) ? q(req, 'source') : 'google';
   const type = q(req, 'type');
@@ -446,36 +473,21 @@ api.get('/search', async (req, res) => {
   const area = q(req, 'area');
   if (!type || !city) return res.status(400).json({ error: 'Pick a business type and a city.' });
   try {
+    const token = str(req.query.token, 4000) || null;
+    if (source === 'google') {
+      // The same search again today shows what was already fetched.
+      const run = token ? null : await todaysGoogleRun(req.user.id, { type, city, area });
+      if (run) return res.json({ ...(await savedSearch(req.user.id, run.id)), cached: true });
+      await checkManualGoogle(req.user.id);
+    }
     if (searchUsesPlatform(source, req.user._keys)) await consumePlatform(req.user.id, 'search');
-    const result = await searchSource({
-      source,
-      type,
-      city,
-      area,
-      token: str(req.query.token, 4000) || null,
-      keys: req.user._keys,
-    });
+    const result = await searchSource({ source, type, city, area, token, keys: req.user._keys });
+    if (source === 'google') await countGoogle(req.user.id, 1, { manual: true });
     const saved = await savedMapFor(req.user.id, result.places);
-    const createdAt = now();
-    const ins = await execute(
-      `INSERT INTO search_runs (user_id, source, business_type, city, area, query_text, next_token, result_count, results_json, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [
-        req.user.id,
-        source,
-        type,
-        city,
-        area,
-        result.query,
-        result.next || '',
-        result.places.length,
-        JSON.stringify(result.places),
-        createdAt,
-      ]
-    );
+    const { id: runId, createdAt } = await saveSearchRun(req.user.id, { source, type, city, area, result, more: Boolean(token) });
     res.json({
       ...result,
-      runId: Number(ins.insertId),
+      runId,
       createdAt,
       saved,
       portalLinks: directPortalLinks({ type, city, area }),
@@ -495,23 +507,9 @@ api.get('/searches', async (req, res) => {
 });
 
 api.get('/searches/:id', async (req, res) => {
-  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ? AND demo = 0', [Number(req.params.id), req.user.id]);
-  if (!run) return res.status(404).json({ error: 'Saved search not found.' });
-  const placesList = runPlaces(run);
-  const saved = await savedMapFor(req.user.id, placesList);
-  res.json({
-    runId: run.id,
-    createdAt: run.created_at,
-    source: run.source,
-    type: run.business_type,
-    city: run.city,
-    area: run.area,
-    query: run.query_text,
-    next: run.next_token || null,
-    places: placesList,
-    saved,
-    portalLinks: directPortalLinks({ type: run.business_type, city: run.city, area: run.area }),
-  });
+  const out = await savedSearch(req.user.id, Number(req.params.id));
+  if (!out) return res.status(404).json({ error: 'Saved search not found.' });
+  res.json(out);
 });
 
 api.delete('/searches', async (req, res) => {
@@ -568,22 +566,18 @@ api.post('/searches/:id/enrich', async (req, res) => {
   res.json({ ok: true, places: placesList, saved, enrichedCount });
 });
 
-// Live Google details for saved Google leads.
+// Google details for saved leads. Pages get what earlier searches saved; only ?live=1 (a click) asks Google.
 api.get('/details', async (req, res) => {
   const limit = req.user.page_size || config.pageSize;
-  const ids = String(req.query.ids || '').split(',').slice(0, limit);
-  const places = new Places(req.user._keys?.places || config.placesApiKey);
+  const ids = String(req.query.ids || '').split(',');
   try {
-    if (!req.user._keys?.places && config.placesApiKey) {
-      await consumePlatform(req.user.id, 'details', ids.filter(validPlaceId).length);
-    }
-    res.json({ places: await places.details(ids) });
+    if (req.query.live !== '1') return res.json({ places: await savedDetails(req.user.id, ids.slice(0, 1000)) });
+    res.json({ places: await fetchDetails(req.user.id, req.user._keys?.places, ids.slice(0, limit)) });
   } catch (e) {
     res.status(e.status || 502).json({ error: e.message, code: e.code });
   }
 });
 
-// ---------- leads ----------
 const LEAD_FIELDS = ['label', 'contact_name', 'phone', 'email', 'city', 'area', 'business_type', 'designation', 'external_url', 'listings', 'personal_line', 'notes', 'source'];
 
 /** Start of today in the tenant's own timezone, as a UTC timestamp. */
@@ -892,11 +886,11 @@ api.post('/leads/:id/enrich', async (req, res) => {
 
   let targetUrl = str(req.body?.url, 500) || lead.external_url;
   if (!targetUrl && lead.source_type === 'google' && lead.place_id) {
-    const places = new Places(req.user._keys?.places || config.placesApiKey);
-    if (places.hasKey) {
-      const det = await places.details([lead.place_id]).catch(() => ({}));
-      targetUrl = det[lead.place_id]?.website || '';
-    }
+    const det = await fetchDetails(uid, req.user._keys?.places, [lead.place_id]).catch((e) => {
+      if (e.status === 429) throw e; // a daily limit: say so
+      return {};
+    });
+    targetUrl = det[lead.place_id]?.website || '';
   }
   if (!targetUrl) {
     return res.status(400).json({ error: 'Add a website URL on this lead first so we can search for contact details.' });
@@ -1171,7 +1165,12 @@ api.get('/automation', async (req, res) => {
     replies7d: Number(rep7Row?.c || 0),
     won7d: Number(won7Row?.c || 0),
   };
-  res.json({ rule: { ...rule, areas: rule.areas || '', enabled: Boolean(rule.enabled), auto_enrich: Boolean(rule.auto_enrich), ai_personal_line: Boolean(rule.ai_personal_line), sources }, runs, stats });
+  const os = await loadSettings(uid);
+  const send = {
+    from: os.window_start, until: os.window_end, enabled: Boolean(os.enabled), review: Boolean(os.review_mode),
+    whatsapp: Boolean(os.whatsapp_enabled), email: Boolean(os.email_enabled),
+  };
+  res.json({ send, google: await googleUsage(uid), rule: { ...rule, run_times: parseTimes(rule.run_times, rule.run_time), google_manual_limit: rule.google_manual_limit ?? null, areas: rule.areas || '', enabled: Boolean(rule.enabled), auto_enrich: Boolean(rule.auto_enrich), ai_personal_line: Boolean(rule.ai_personal_line), sources }, runs, stats });
 });
 
 api.put('/automation', async (req, res) => {
@@ -1186,24 +1185,38 @@ api.put('/automation', async (req, res) => {
   const businessType = str(b.business_type, 200) || req.user.business_type;
   const city = str(b.city, 200) || req.user.target_city;
   const area = str(b.area, 200);
-  const runTime = validHm(b.run_time) ? b.run_time : '08:00';
+  const times = parseTimes(b.run_times, b.run_time);
+  const manualLimit = b.google_manual_limit === null || b.google_manual_limit === undefined || b.google_manual_limit === ''
+    ? null : Math.min(1000, Math.max(0, parseInt(b.google_manual_limit, 10) || 0));
+  const send = b.send && validHm(b.send.from) && validHm(b.send.until) ? b.send : null;
+  if (send && send.until <= send.from) return res.status(400).json({ error: 'Sending must stop after it starts.' });
   const areas = parseAreas(b.areas).join('\n');
   const areasPerRun = Math.min(10, Math.max(1, parseInt(b.areas_per_run, 10) || 3));
   const aiLine = b.ai_personal_line ? 1 : 0;
   const ts = now();
-  const nextAt = enabled ? nextRunIso(frequency, runTime, await tenantTimezone(uid)) : null;
 
-  const existing = await queryOne('SELECT id FROM automation_rules WHERE user_id = ?', [uid]);
+  const existing = await queryOne('SELECT enabled, frequency, run_time, run_times, next_run_at FROM automation_rules WHERE user_id = ?', [uid]);
+  // Saving other settings must not bring the next run forward.
+  const sameSchedule = existing?.enabled && existing.frequency === frequency && existing.next_run_at > ts
+    && parseTimes(existing.run_times, existing.run_time).join() === times.join();
+  const nextAt = !enabled ? null : sameSchedule ? existing.next_run_at : nextRunIso(frequency, times, await tenantTimezone(uid));
   if (existing) {
     await execute(
-      `UPDATE automation_rules SET enabled=?, sources=?, business_type=?, city=?, area=?, frequency=?, run_time=?, areas=?, areas_per_run=?, ai_personal_line=?, max_per_run=?, auto_enrich=?, next_run_at=?, updated_at=? WHERE user_id=?`,
-      [enabled, JSON.stringify(sources), businessType, city, area, frequency, runTime, areas, areasPerRun, aiLine, maxPerRun, autoEnrich, nextAt, ts, uid]
+      `UPDATE automation_rules SET enabled=?, sources=?, business_type=?, city=?, area=?, frequency=?, run_time=?, run_times=?, google_manual_limit=?, areas=?, areas_per_run=?, ai_personal_line=?, max_per_run=?, auto_enrich=?, next_run_at=?, updated_at=? WHERE user_id=?`,
+      [enabled, JSON.stringify(sources), businessType, city, area, frequency, times[0], times.join(','), manualLimit, areas, areasPerRun, aiLine, maxPerRun, autoEnrich, nextAt, ts, uid]
     );
   } else {
     await execute(
-      `INSERT INTO automation_rules (user_id, enabled, sources, business_type, city, area, frequency, run_time, areas, areas_per_run, ai_personal_line, max_per_run, auto_enrich, next_run_at, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [uid, enabled, JSON.stringify(sources), businessType, city, area, frequency, runTime, areas, areasPerRun, aiLine, maxPerRun, autoEnrich, nextAt, ts, ts]
+      `INSERT INTO automation_rules (user_id, enabled, sources, business_type, city, area, frequency, run_time, run_times, google_manual_limit, areas, areas_per_run, ai_personal_line, max_per_run, auto_enrich, next_run_at, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [uid, enabled, JSON.stringify(sources), businessType, city, area, frequency, times[0], times.join(','), manualLimit, areas, areasPerRun, aiLine, maxPerRun, autoEnrich, nextAt, ts, ts]
+    );
+  }
+  if (send) {
+    await execute(
+      `INSERT INTO outreach_settings (user_id, window_start, window_end, created_at, updated_at) VALUES (?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE window_start = VALUES(window_start), window_end = VALUES(window_end), updated_at = VALUES(updated_at)`,
+      [uid, send.from, send.until, ts, ts]
     );
   }
   res.json({ ok: true });
@@ -1211,7 +1224,7 @@ api.put('/automation', async (req, res) => {
 
 api.post('/automation/run', async (req, res) => {
   try {
-    const result = await runAutomationForUser(req.user.id);
+    const result = await runAutomationForUser(req.user.id, { manual: true });
     res.json({ ok: true, ...result });
   } catch (e) {
     res.status(400).json({ error: e.message });

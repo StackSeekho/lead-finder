@@ -70,7 +70,7 @@ export default function Followups({ query }) {
 
   const leads = data?.leads || [];
   const googleIds = leads.filter((l) => l.source_type === 'google' || !l.source_type).map((l) => l.place_id);
-  const google = useGoogleDetails(googleIds, me.settings.autoLoadDetails);
+  const google = useGoogleDetails(googleIds);
 
   const setF = (k) => (e) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const applyFilters = (e) => {

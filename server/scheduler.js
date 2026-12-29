@@ -4,39 +4,37 @@ import { query, queryOne, execute, now, logActivity } from './db.js';
 import { searchSource, SOURCE_META, VALID_SOURCES } from './sources.js';
 import { enrichLeadFromWebsite, enrichLeadFromHunter } from './enrich.js';
 import { consumePlatform, searchUsesPlatform } from './quota.js';
+import { tenantTimezone, checkManualGoogle, countGoogle, saveSearchRun } from './google.js';
 import { insertLead } from './leads-core.js';
 import { writePersonalLine } from './ai.js';
 import { localNow, zonedToUtc, addDays, validTimezone, validHm } from './tz.js';
 import { outreachTick, sendDue, imapTick } from './outreach.js';
 
+/** The rule's times of day, sorted: "08:00,17:00" -> ['08:00', '17:00']. Up to 6. */
+export function parseTimes(raw, fallback = '08:00') {
+  const list = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map((t) => String(t).trim()).filter(validHm);
+  return list.length ? [...new Set(list)].sort().slice(0, 6) : [validHm(fallback) ? fallback : '08:00'];
+}
+
 /**
- * Next run at the rule's local run time ("08:00" in the tenant's timezone).
- * After a run, daily rules skip to tomorrow, every_3_days to 3 days later, weekly to 7 days later.
+ * Next run at one of the rule's local times. After the day's last run, daily rules go to tomorrow,
+ * every_3_days to 3 days later, weekly to 7 days later.
  */
-export function nextRunIso(frequency, runTime = '08:00', tz = 'Asia/Kolkata', afterRun = false) {
+export function nextRunIso(frequency, times, tz = 'Asia/Kolkata', afterRun = false) {
   const zone = validTimezone(tz) ? tz : 'Asia/Kolkata';
-  const hm = validHm(runTime) ? runTime : '08:00';
-  const gapDays = frequency === 'weekly' ? 7 : frequency === 'every_3_days' ? 3 : 1;
+  const list = parseTimes(times);
+  const gapDays = !afterRun ? 1 : frequency === 'weekly' ? 7 : frequency === 'every_3_days' ? 3 : 1;
   const today = localNow(zone).date;
-  let day = afterRun ? addDays(today, gapDays) : today;
-  let at = zonedToUtc(day, hm, zone);
-  while (at.getTime() <= Date.now()) {
-    day = addDays(day, 1);
-    at = zonedToUtc(day, hm, zone);
-  }
-  return at.toISOString();
+  const later = list.map((hm) => zonedToUtc(today, hm, zone)).find((at) => at.getTime() > Date.now());
+  return (later || zonedToUtc(addDays(today, gapDays), list[0], zone)).toISOString();
 }
 
 export function parseAreas(raw) {
   return [...new Set(String(raw || '').split(/[\n,;]+/).map((a) => a.trim()).filter(Boolean))].slice(0, 200);
 }
 
-export async function tenantTimezone(userId) {
-  const row = await queryOne('SELECT timezone FROM outreach_settings WHERE user_id = ?', [userId]);
-  return row?.timezone && validTimezone(row.timezone) ? row.timezone : 'Asia/Kolkata';
-}
-
-export async function runAutomationForUser(userId) {
+/** One Auto-Pilot run. `manual` is the "Run now" button: it counts toward the by-hand Google limit and leaves the schedule alone. */
+export async function runAutomationForUser(userId, { manual = false } = {}) {
   const rule = await queryOne('SELECT * FROM automation_rules WHERE user_id = ?', [userId]);
   const user = await queryOne('SELECT * FROM users WHERE id = ?', [userId]);
   if (!rule || !user) {
@@ -76,6 +74,8 @@ export async function runAutomationForUser(userId) {
     runAreas.push(area);
   }
 
+  if (manual && sources.includes('google')) await checkManualGoogle(userId, runAreas.length);
+
   let foundCount = 0;
   let savedCount = 0;
   let enrichedCount = 0;
@@ -88,6 +88,11 @@ export async function runAutomationForUser(userId) {
       const userKeys = { places: keys.places, serper: keys.serper, apollo: keys.apollo };
       if (searchUsesPlatform(source, userKeys)) await consumePlatform(userId, 'search');
       const res = await searchSource({ source, type, city, area: searchArea, token: null, keys });
+      if (source === 'google') {
+        await countGoogle(userId, 1, { manual });
+        // Keep the results: Discover can show them and lead pages can read details without asking Google again.
+        await saveSearchRun(userId, { source, type, city, area: searchArea, result: res });
+      }
       const items = res.places || [];
       foundCount += items.length;
 
@@ -147,8 +152,7 @@ export async function runAutomationForUser(userId) {
   }
 
   const runAt = now();
-  const nextAt = nextRunIso(rule.frequency, rule.run_time, await tenantTimezone(userId), true);
-  await execute('UPDATE automation_rules SET last_run_at = ?, next_run_at = ?, updated_at = ? WHERE id = ?', [runAt, nextAt, runAt, rule.id]);
+  await execute('UPDATE automation_rules SET last_run_at = ?, updated_at = ? WHERE id = ?', [runAt, runAt, rule.id]);
 
   const status = errors.length && savedCount === 0 ? 'error' : errors.length ? 'partial' : 'ok';
   const areasScanned = (runAreas.filter(Boolean).join(', ') || city || '').slice(0, 500);
@@ -166,14 +170,15 @@ let tickCount = 0;
 
 async function automationTick() {
   const due = await query(
-    'SELECT id, user_id, next_run_at FROM automation_rules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?',
+    'SELECT id, user_id, next_run_at, frequency, run_time, run_times FROM automation_rules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?',
     [now()]
   );
   for (const row of due) {
-    // Claim the run so a second server process can't run it too.
+    // Move to the next time before running, so neither a second server process nor a restart can repeat this run.
+    const nextAt = nextRunIso(row.frequency, parseTimes(row.run_times, row.run_time), await tenantTimezone(row.user_id), true);
     const claim = await execute(
       'UPDATE automation_rules SET next_run_at = ? WHERE id = ? AND next_run_at = ?',
-      [new Date(Date.now() + 3600 * 1000).toISOString(), row.id, row.next_run_at]
+      [nextAt, row.id, row.next_run_at]
     );
     if (claim.affectedRows !== 1) continue;
     await runAutomationForUser(row.user_id).catch((e) => console.error('Auto-Pilot error for user', row.user_id, e));

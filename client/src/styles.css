@@ -3282,3 +3282,11 @@ code { background: #eef1f6; padding: 1px 5px; border-radius: 4px; font-size: 12.
   .ibx.open .ibx-thread { display: flex; }
   .ibx-back { display: inline-flex; }
 }
+
+/* ---------- Auto-Pilot fetch times ---------- */
+.ap-times { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
+.ap-times legend { padding: 0; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.ap-times-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 5px 0 6px; }
+.ap-time { display: inline-flex; align-items: center; gap: 4px; }
+.ap-time input { width: 130px; margin: 0; }
+.ap-times p { margin: 0; }

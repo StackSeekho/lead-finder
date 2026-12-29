@@ -150,6 +150,14 @@ export default function Search({ query }) {
 
   const switchSource = (src) => {
     setForm((f) => ({ ...f, source: src }));
+    if (src === 'google') {
+      // Google requests cost money: show the last saved results for this search, or wait for the Search button.
+      const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+      const last = history.find((h) => h.source === 'google' && same(h.business_type, form.type) && same(h.city, form.city) && same(h.area, form.area));
+      if (last) go('/search', { run: last.id });
+      else setResult(null);
+      return;
+    }
     if (form.type.trim() && form.city.trim()) {
       runSearch(src);
     }
@@ -222,7 +230,7 @@ export default function Search({ query }) {
   };
 
   const clearHistory = async () => {
-    if (!window.confirm('Clear all recent search history? (Your shortlisted leads stay saved.)')) return;
+    if (!window.confirm('Clear all recent search history? (Your shortlisted leads stay saved, but some may lose their Google name until you load it again.)')) return;
     await api.del('/searches');
     setHistory([]);
     setResult(null);
@@ -404,6 +412,7 @@ const SOURCE_DOTS = {
               </strong>
               <div className="muted small">
                 {result.createdAt ? `Fetched on ${fmtDate(result.createdAt)}` : ''}
+                {result.cached && ' · Already fetched today, so Google was not used again'}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
