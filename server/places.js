@@ -2,7 +2,7 @@
 //  - Text Search:   POST https://places.googleapis.com/v1/places:searchText
 //  - Place Details: GET  https://places.googleapis.com/v1/places/{id}
 // Billing follows the field mask: phone, website and rating make a call bill at the Enterprise SKU.
-// With no API key the client runs in demo mode and returns fake sample data.
+// With no API key every call fails with a message that says where to add one.
 
 const SEARCH_FIELDS = 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,' +
   'places.websiteUri,places.nationalPhoneNumber,places.internationalPhoneNumber,places.googleMapsUri,places.businessStatus,nextPageToken';
@@ -31,11 +31,14 @@ export class Places {
     this.key = (key || '').trim();
   }
 
-  get demo() {
-    return this.key === '';
+  get hasKey() {
+    return this.key !== '';
   }
 
   async call(url, fieldMask, body) {
+    if (!this.hasKey) {
+      throw Object.assign(new Error('Add a Google Places API key in Settings to load live details.'), { status: 400, code: 'missing_key' });
+    }
     const res = await fetch(url, {
       method: body ? 'POST' : 'GET',
       headers: {
@@ -54,7 +57,6 @@ export class Places {
   }
 
   async textSearch(query, pageToken) {
-    if (this.demo) return demoSearch(query, pageToken);
     const body = { textQuery: query, pageSize: 20, regionCode: 'IN', languageCode: 'en' };
     if (pageToken) body.pageToken = pageToken;
     const json = await this.call('https://places.googleapis.com/v1/places:searchText', SEARCH_FIELDS, body);
@@ -65,7 +67,6 @@ export class Places {
   async details(ids) {
     ids = [...new Set(ids.filter(validPlaceId))];
     if (!ids.length) return {};
-    if (this.demo) return demoDetails(ids);
     const out = {};
     const results = await Promise.allSettled(
       ids.map((id) => this.call('https://places.googleapis.com/v1/places/' + encodeURIComponent(id), DETAIL_FIELDS)),
@@ -76,42 +77,4 @@ export class Places {
     if (!Object.keys(out).length && results[0]?.status === 'rejected') throw results[0].reason;
     return out;
   }
-}
-
-// ---------- demo data: these businesses do not exist ----------
-function demoAll(city = 'Gurgaon', area = '') {
-  const where = [area, city].filter(Boolean).join(', ');
-  const names = ['Sample Realty', 'Demo Properties', 'Example Homes', 'Test Estates', 'Placeholder Realtors',
-    'Mock Buildwell Associates', 'Specimen Property Point', 'Dummy Dream Homes'];
-  return names.map((n, i) => ({
-    id: 'DEMO_place_' + String(i + 1).padStart(4, '0'),
-    name: `[DEMO] ${n}`,
-    address: `Shop ${10 + i}, Main Market, ${where}, India`,
-    rating: Math.round((3.6 + (i % 5) * 0.3) * 10) / 10,
-    reviews: 5 + i * 17,
-    website: i % 2 ? '' : 'https://example.com/',
-    phone: `00000 0000${i}`,
-    phoneIntl: `+91 00000 0000${i}`,
-    mapsUrl: '',
-    status: 'OPERATIONAL',
-  }));
-}
-
-function demoSearch(query, token) {
-  let city = 'Gurgaon';
-  let area = '';
-  const m = / in (.+)$/i.exec(query);
-  if (m) {
-    const parts = m[1].split(',').map((s) => s.trim()).filter(Boolean);
-    city = parts.pop() || city;
-    area = parts.join(', ');
-  }
-  const all = demoAll(city, area);
-  return token === 'DEMO_PAGE_2' ? { places: all.slice(5), next: null } : { places: all.slice(0, 5), next: 'DEMO_PAGE_2' };
-}
-
-function demoDetails(ids) {
-  const out = {};
-  for (const p of demoAll()) if (ids.includes(p.id)) out[p.id] = p;
-  return out;
 }

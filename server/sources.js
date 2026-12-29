@@ -104,122 +104,66 @@ async function apolloSearch(apiKey, type, city, area, page = 1) {
   };
 }
 
-function demoSourceResults(source, type, city, area) {
-  const where = [area, city].filter(Boolean).join(', ');
-  const capType = type.replace(/\b\w/g, (c) => c.toUpperCase());
+/** Error for a source that has no API key yet. The UI links it to Settings. */
+export function missingKeyError(source, keyName) {
+  const err = new Error(`${SOURCE_META[source]?.label || source} search needs your ${keyName} API key. Add it in Settings to get real leads.`);
+  err.status = 400;
+  err.code = 'missing_key';
+  return err;
+}
 
-  if (source === 'indiamart') {
-    return ['Apex Industrial & Trading Co.', 'Shree Balaji Enterprises', 'Bharat Prime Suppliers', 'Metro Tradecorp India', 'Kisan & Sons Associates'].map((name, i) => ({
-      id: `DEMO_indiamart_${i + 1}`,
-      sourceType: 'indiamart',
-      name: `[DEMO] ${name}`,
-      address: `${where} • IndiaMART Supplier (${capType})`,
-      designation: 'Sales & Bulk Inquiries',
-      rating: Math.round((4.1 + (i % 4) * 0.2) * 10) / 10,
-      reviews: 18 + i * 14,
-      phone: `08048-0000${i}`,
-      email: '',
-      website: '',
-      externalUrl: `https://dir.indiamart.com/search.mp?ss=${encodeURIComponent(`${type} ${city}`)}`,
-      status: 'OPERATIONAL',
-    }));
+// How to find single-business pages on each site. Category and product pages
+// ("Top Estate Agents in Gurgaon") are not leads, so they are searched around and dropped.
+const PORTALS = {
+  indiamart: {
+    site: 'site:www.indiamart.com -inurl:proddetail -inurl:impcat',
+    page: (u) => {
+      const m = /^\/([a-z0-9][a-z0-9_-]*)(?:\/|$)/i.exec(u.pathname);
+      if (!/^(www\.|m\.)?indiamart\.com$/i.test(u.hostname) || !m) return '';
+      if (/^(proddetail|impcat|city|cities|suppliers?|company|search|isearch|industry|help|corporate|blog|messages)$/i.test(m[1])) return '';
+      return `https://www.indiamart.com/${m[1].toLowerCase()}/`;
+    },
+  },
+  tradeindia: {
+    site: 'site:tradeindia.com "Company Profile"',
+    page: (u) => {
+      const m = /^\/([a-z0-9-]+-\d{4,})(?:\/|$)/i.exec(u.pathname);
+      return m ? `https://www.tradeindia.com/${m[1].toLowerCase()}/` : '';
+    },
+  },
+  justdial: {
+    site: 'site:justdial.com inurl:BZDET',
+    page: (u) => (/_BZDET/i.test(u.pathname) ? u.origin + u.pathname : ''),
+  },
+  sulekha: {
+    site: 'site:sulekha.com inurl:contact-address',
+    page: (u) => (/-contact-address\/?$/i.test(u.pathname) ? u.origin + u.pathname : ''),
+  },
+  linkedin: {
+    site: '(site:linkedin.com/in OR site:linkedin.com/company)',
+    page: (u) => (/^\/(in|company)\/[^/]+/i.test(u.pathname) ? u.origin + u.pathname : ''),
+  },
+};
+
+/** The page's clean URL if it is about one business or person, else ''. */
+export function businessPageUrl(source, link) {
+  try {
+    return PORTALS[source].page(new URL(link));
+  } catch {
+    return '';
   }
+}
 
-  if (source === 'tradeindia') {
-    return ['Navrang Trade Links', 'Vardhman Global Exports', 'Surya B2B Distributors', 'Continental Supply House', 'Pragati Commercials'].map((name, i) => ({
-      id: `DEMO_tradeindia_${i + 1}`,
-      sourceType: 'tradeindia',
-      name: `[DEMO] ${name}`,
-      address: `${where} • TradeIndia Member (${capType})`,
-      designation: 'B2B Wholesale / Manufacturer',
-      rating: null,
-      reviews: null,
-      phone: `01140-0000${i}`,
-      email: '',
-      website: '',
-      externalUrl: `https://www.tradeindia.com/search.html?keyword=${encodeURIComponent(`${type} ${city}`)}`,
-      status: 'OPERATIONAL',
-    }));
-  }
-
-  if (source === 'justdial') {
-    return ['Prime City Services', 'A1 Local Associates', 'Verma & Co. Enterprises', 'Sunrise Solutions Point', 'Royal Hub Ventures'].map((name, i) => ({
-      id: `DEMO_justdial_${i + 1}`,
-      sourceType: 'justdial',
-      name: `[DEMO] ${name}`,
-      address: `Main Road, ${where} • Justdial (${capType})`,
-      designation: 'Local Business Listing',
-      rating: Math.round((4.0 + (i % 5) * 0.2) * 10) / 10,
-      reviews: 24 + i * 11,
-      phone: `98110-0000${i}`,
-      email: '',
-      website: '',
-      externalUrl: `https://www.justdial.com/${encodeURIComponent(city || 'India')}`,
-      status: 'OPERATIONAL',
-    }));
-  }
-
-  if (source === 'sulekha') {
-    return ['UrbanCraft Specialists', 'ProServe India Partners', 'Elite Choice Consultants', 'Reliable Edge Services', 'MetroCare Providers'].map((name, i) => ({
-      id: `DEMO_sulekha_${i + 1}`,
-      sourceType: 'sulekha',
-      name: `[DEMO] ${name}`,
-      address: `${where} • Sulekha Verified (${capType})`,
-      designation: 'Service Provider',
-      rating: 4.3,
-      reviews: 12 + i * 7,
-      phone: `98200-0000${i}`,
-      email: '',
-      website: '',
-      externalUrl: 'https://www.sulekha.com/',
-      status: 'OPERATIONAL',
-    }));
-  }
-
-  if (source === 'apollo') {
-    return [
-      { name: 'Siddharth Rao', title: `Founder & CEO • ${capType}`, email: 'siddharth@example-co.in' },
-      { name: 'Meera Iyer', title: `VP Procurement • ${capType}`, email: 'meera@example-co.in' },
-      { name: 'Karan Mehta', title: `Head of Operations • ${capType}`, email: 'karan@example-co.in' },
-      { name: 'Ananya Gupta', title: `Director • ${capType}`, email: 'ananya@example-co.in' },
-      { name: 'Rajesh Verma', title: `Managing Partner • ${capType}`, email: 'rajesh@example-co.in' },
-    ].map((p, i) => ({
-      id: `DEMO_apollo_${i + 1}`,
-      sourceType: 'apollo',
-      name: `[DEMO] ${p.name}`,
-      address: `${p.title} • ${where}`,
-      designation: p.title,
-      rating: null,
-      reviews: null,
-      phone: '',
-      email: p.email,
-      website: 'https://example.com',
-      externalUrl: 'https://app.apollo.io/',
-      status: 'OPERATIONAL',
-    }));
-  }
-
-  // linkedin
-  return [
-    { name: 'Rohan Malhotra', role: `Founder & Managing Partner • ${capType}` },
-    { name: 'Priya Nair', role: `Head of Growth • ${capType}` },
-    { name: 'Vikramaditya Joshi', role: `Director • ${capType}` },
-    { name: 'Neha Kapoor', role: `Business Development Lead • ${capType}` },
-    { name: 'Arjun Deshmukh', role: `Principal Consultant • ${capType}` },
-  ].map((p, i) => ({
-    id: `DEMO_linkedin_${i + 1}`,
-    sourceType: 'linkedin',
-    name: `[DEMO] ${p.name}`,
-    address: `${p.role} • ${where}`,
-    designation: p.role,
-    rating: null,
-    reviews: null,
-    phone: '',
-    email: '',
-    website: '',
-    externalUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${type} ${city}`)}`,
-    status: 'OPERATIONAL',
-  }));
+export function cleanListingName(title) {
+  const name = String(title || '')
+    .replace(/\s*[-|–]\s*(IndiaMART|TradeIndia|LinkedIn|Justdial|Sulekha).*$/i, '')
+    .replace(/\s*[-|–]\s*Company Profile.*$/i, '')
+    .replace(/\s*[-–]\s*(Service Provider|Manufacturer|Wholesaler|Wholesale|Retailer|Supplier|Trader|Exporter|Importer|Distributor)\b.*\bfrom\b.*$/i, '')
+    .replace(/\s+from\s+[^,]+,\s*India\s*$/i, '')
+    .replace(/\s+in\s+[^,]+,.*(India|\d{6})\s*$/i, '')
+    .replace(/\s+in\s+[^,]+,\s*[A-Za-z ]+$/i, '')
+    .trim();
+  return name || String(title || '').trim();
 }
 
 export async function searchSource({ source, type, city, area, token, keys = {} }) {
@@ -228,11 +172,11 @@ export async function searchSource({ source, type, city, area, token, keys = {} 
 
   if (source === 'google') {
     const placesKey = (keys.places || config.placesApiKey || '').trim();
+    if (!placesKey) throw missingKeyError('google', 'Google Places');
     const places = new Places(placesKey);
     const result = await places.textSearch(searchQuery, token || null);
     return {
       source: 'google',
-      demo: places.demo,
       query: searchQuery,
       places: result.places.map((p) => ({
         ...p,
@@ -249,19 +193,10 @@ export async function searchSource({ source, type, city, area, token, keys = {} 
 
   if (source === 'apollo') {
     const apolloKey = (keys.apollo || config.apolloApiKey || '').trim();
-    if (!apolloKey) {
-      return {
-        source: 'apollo',
-        demo: true,
-        query: searchQuery,
-        places: page > 1 ? [] : demoSourceResults('apollo', type, city, area),
-        next: null,
-      };
-    }
+    if (!apolloKey) throw missingKeyError('apollo', 'Apollo.io');
     const res = await apolloSearch(apolloKey, type, city, area, page);
     return {
       source: 'apollo',
-      demo: false,
       query: searchQuery,
       places: res.items,
       next: res.hasMore ? String(page + 1) : null,
@@ -269,48 +204,35 @@ export async function searchSource({ source, type, city, area, token, keys = {} 
   }
 
   const serperKey = (keys.serper || config.serperApiKey || '').trim();
-  if (!serperKey) {
-    return {
-      source,
-      demo: true,
-      query: searchQuery,
-      places: page > 1 ? [] : demoSourceResults(source, type, city, area),
-      next: null,
-    };
-  }
+  if (!serperKey) throw missingKeyError(source, 'Serper.dev');
 
-  const siteMap = {
-    indiamart: 'site:indiamart.com',
-    tradeindia: 'site:tradeindia.com',
-    linkedin: '(site:linkedin.com/in OR site:linkedin.com/company)',
-    justdial: 'site:justdial.com',
-    sulekha: 'site:sulekha.com',
-  };
-
-  const organic = await serperSearch(serperKey, siteMap[source] || '', `${type} ${where}`, page);
-  const items = organic.map((item) => {
+  const organic = await serperSearch(serperKey, PORTALS[source].site, `${type} ${where}`, page);
+  const seen = new Set();
+  const items = organic.flatMap((item) => {
+    const link = businessPageUrl(source, item.link);
+    if (!link || seen.has(link)) return [];
+    seen.add(link);
     const text = `${item.title || ''} ${item.snippet || ''}`;
-    return {
-      id: stableId(source, item.link || item.title),
+    return [{
+      id: stableId(source, link),
       sourceType: source,
-      name: (item.title || '').replace(/\s*[-|]\s*(IndiaMART|TradeIndia|LinkedIn|Justdial|Sulekha).*$/i, '').trim() || item.title,
+      name: cleanListingName(item.title),
       address: item.snippet || where,
       designation: source === 'linkedin' ? 'LinkedIn Profile / Company' : `${SOURCE_META[source]?.label || source} Listing`,
       rating: null,
       reviews: null,
       phone: extractPhoneFromText(text),
       email: extractEmailFromText(text),
-      website: item.link || '',
-      externalUrl: item.link || '',
+      website: '', // the listing page is not the business's own website
+      externalUrl: link,
       status: 'OPERATIONAL',
-    };
+    }];
   });
 
   return {
     source,
-    demo: false,
     query: searchQuery,
     places: items,
-    next: items.length >= 10 ? String(page + 1) : null,
+    next: organic.length >= 10 ? String(page + 1) : null,
   };
 }

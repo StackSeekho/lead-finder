@@ -10,7 +10,7 @@ async function request(method, url, body) {
   if (res.status === 401 && url !== '/login') {
     window.dispatchEvent(new Event('lf-logged-out'));
   }
-  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(json.error || `Request failed (${res.status})`), { code: json.code });
   return json;
 }
 

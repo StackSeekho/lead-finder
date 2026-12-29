@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { AppCtx } from './ctx.js';
-import { fillTemplate, waLink, mailLink } from './messaging.js';
+import { fillTemplate, hostOf, waLink, mailLink } from './messaging.js';
 
 /** Live Google details for saved leads. Shown, never stored. */
 export function useGoogleDetails(placeIds, enabled) {
@@ -96,6 +96,17 @@ export function MessageButtons({ lead, google, templates, waId, emId, onContacte
       <button type="button" className={cls} onClick={sendEmail} disabled={!lead.email}
         title={lead.email ? '' : 'Add an email on the lead page first'}>{big ? 'Open email' : 'Email'}</button>
     </>
+  );
+}
+
+/** Link to the business's website, or a tag saying why there is none. */
+export function WebsiteInfo({ url, missing = 'No website' }) {
+  if (!url) return <span className="tag" style={{ marginLeft: 0 }}>{missing}</span>;
+  return (
+    <a className="site-link" href={url} target="_blank" rel="noopener noreferrer nofollow" title={url}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></svg>
+      <span>{hostOf(url) || 'Website'}</span> ↗
+    </a>
   );
 }
 

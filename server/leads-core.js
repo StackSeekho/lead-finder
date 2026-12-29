@@ -19,6 +19,9 @@ export function businessDomain(url) {
   }
 }
 
+/** Directory listings don't say whether the business has its own website. */
+export const websiteUnknownFor = (source) => ['indiamart', 'tradeindia', 'linkedin', 'justdial', 'sulekha'].includes(source);
+
 export const FLAG_LABELS = {
   no_website: 'No website',
   low_rating: 'Rating under 4',
@@ -33,14 +36,14 @@ export const FLAG_LABELS = {
  * Flags like "no website" or "low rating" are opportunities for tenants who sell
  * websites, SEO, reviews or marketing.
  */
-export function scoreLead({ phone, email, contactName, website, domain, rating, reviews, status }) {
+export function scoreLead({ phone, email, contactName, website, domain, rating, reviews, status, websiteUnknown }) {
   const flags = [];
   let score = 0;
   if (phone) { score += 25; flags.push('has_phone'); }
   if (email) { score += 25; flags.push('has_email'); }
   if (contactName) score += 10;
   if (website || domain) score += 10;
-  else flags.push('no_website');
+  else if (!websiteUnknown) flags.push('no_website');
   if (rating != null && rating !== '') {
     const r = Number(rating);
     if (r >= 4) score += 10;
@@ -116,6 +119,7 @@ export async function insertLead(userId, data, { activity = '', signals = {}, al
     phone: phoneNorm, email: emailStatus === 'invalid' ? '' : email, contactName: data.contact_name,
     // a Maps/directory/social link is not the business's own website
     website: domain ? signals.website : '', domain, rating: signals.rating, reviews: signals.reviews, status: signals.status,
+    websiteUnknown: websiteUnknownFor(data.source_type),
   });
   const ts = now();
   const row = {
@@ -158,6 +162,7 @@ export async function refreshLeadKeys(userId, leadId) {
   const prev = new Set((l.flags || '').split(',').filter(Boolean));
   const { score, flags } = scoreLead({
     phone: phoneNorm, email: emailStatus === 'invalid' ? '' : l.email, contactName: l.contact_name, domain,
+    websiteUnknown: websiteUnknownFor(l.source_type),
     // keep rating-based flags computed when the lead was found
     rating: prev.has('low_rating') ? 3 : null, reviews: prev.has('few_reviews') ? 5 : null,
   });

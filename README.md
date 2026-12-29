@@ -129,8 +129,9 @@ To spend less on details, set `AUTO_LOAD_DETAILS=false` in `.env`. The Leads pag
 a "Load names and phones from Google" button instead of loading on every visit, and each
 lead's own page still loads its details.
 
-Without a key the tool runs in **demo mode** with fake businesses marked `[DEMO]`, so you can
-try everything first.
+Only real results are shown. A source without its API key returns no leads and asks you to add
+one: Google Places for Google Maps, Serper.dev for IndiaMART, TradeIndia, LinkedIn, Justdial and
+Sulekha, and Apollo.io for Apollo.
 
 ## Set up on your Mac
 
@@ -204,7 +205,7 @@ seeded again on the next start.
 ```
 .env.example            copy to .env
 server/index.js         Express app: API routes, serves the React build
-server/places.js        Google Places API (New) client + demo data
+server/places.js        Google Places API (New) client
 server/db.js            MySQL tables and seeded templates
 server/leads-core.js    duplicate check, lead score, email check, webhooks
 server/ai.js            AI personal line (Claude API)

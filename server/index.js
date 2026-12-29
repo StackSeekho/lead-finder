@@ -13,8 +13,8 @@ import { consumePlatform, searchUsesPlatform } from './quota.js';
 import { registerOutreachRoutes, registerWebhooks } from './outreach-routes.js';
 import { resumePersonalSessions } from './whatsapp.js';
 import { tenantTimezone, parseAreas } from './scheduler.js';
-import { validHm } from './tz.js';
-import { insertLead, refreshLeadKeys, backfillLeadKeys, fireWebhook, FLAG_LABELS } from './leads-core.js';
+import { validHm, localNow, zonedToUtc } from './tz.js';
+import { insertLead, refreshLeadKeys, backfillLeadKeys, fireWebhook, FLAG_LABELS, businessDomain, websiteUnknownFor } from './leads-core.js';
 import { registerPublicRoutes, registerFeatureRoutes, isAdmin } from './features-routes.js';
 import { registerTeamRoutes } from './teams-routes.js';
 import { smtpReady, sendEmail } from './mailer.js';
@@ -43,7 +43,7 @@ const str = (v, max = 5000) => (typeof v === 'string' ? v.trim().slice(0, max) :
 const q = (req, k) => str(req.query[k], 500);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const validLeadRef = (id) =>
-  validPlaceId(id) || /^(DEMO_)?(indiamart|tradeindia|linkedin|justdial|sulekha|apollo)_[A-Za-z0-9_-]{1,64}$/.test(id);
+  !/^DEMO_/.test(id) && (validPlaceId(id) || /^(indiamart|tradeindia|linkedin|justdial|sulekha|apollo)_[A-Za-z0-9_-]{1,64}$/.test(id));
 
 function userSettings(user) {
   if (!user) {
@@ -362,6 +362,11 @@ api.get('/dashboard', async (req, res) => {
 
   const os = await loadSettings(uid);
   const conns = await loadConnections(uid);
+  // Same conditions as the "day" and "ever" filters on the Leads page, so the numbers match the lists.
+  const [contactRow] = await query(
+    "SELECT SUM(last_contacted_at >= ?) AS today, SUM(last_contacted_at <> '') AS ever FROM leads WHERE user_id = ?",
+    [startOfToday(os.timezone), uid]
+  );
   const rule = await queryOne('SELECT enabled FROM automation_rules WHERE user_id = ?', [uid]);
   const keys = req.user._keys || {};
   const waConnected = conns.some(connectionReady) || (os.wa_mode !== 'none' && whatsappReady(os));
@@ -375,7 +380,13 @@ api.get('/dashboard', async (req, res) => {
     { id: 'outreach', label: 'Turn on automatic outreach', done: Boolean(os.enabled), href: '#/outreach' },
   ];
   res.json({
-    summary: { ...summary, prev_total: prevTotal, followups_due: Number(followRow?.followups_due || 0) },
+    summary: {
+      ...summary,
+      messaged_today: Number(contactRow?.today || 0),
+      messaged_ever: Number(contactRow?.ever || 0),
+      prev_total: prevTotal,
+      followups_due: Number(followRow?.followups_due || 0),
+    },
     bySource,
     byStatus,
     recent,
@@ -414,6 +425,18 @@ async function savedMapFor(userId, items) {
   return saved;
 }
 
+/** Results of a saved search. Older directory runs stored the listing link as the website. */
+function runPlaces(run) {
+  let list = [];
+  try {
+    list = JSON.parse(run.results_json || '[]');
+  } catch {
+    list = [];
+  }
+  if (!websiteUnknownFor(run.source)) return list;
+  return list.map((p) => (p.website && !businessDomain(p.website) ? { ...p, website: '' } : p));
+}
+
 api.get('/search', async (req, res) => {
   const source = VALID_SOURCES.includes(q(req, 'source')) ? q(req, 'source') : 'google';
   const type = q(req, 'type');
@@ -433,8 +456,8 @@ api.get('/search', async (req, res) => {
     const saved = await savedMapFor(req.user.id, result.places);
     const createdAt = now();
     const ins = await execute(
-      `INSERT INTO search_runs (user_id, source, business_type, city, area, query_text, demo, next_token, result_count, results_json, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO search_runs (user_id, source, business_type, city, area, query_text, next_token, result_count, results_json, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [
         req.user.id,
         source,
@@ -442,7 +465,6 @@ api.get('/search', async (req, res) => {
         city,
         area,
         result.query,
-        result.demo ? 1 : 0,
         result.next || '',
         result.places.length,
         JSON.stringify(result.places),
@@ -457,28 +479,23 @@ api.get('/search', async (req, res) => {
       portalLinks: directPortalLinks({ type, city, area }),
     });
   } catch (e) {
-    res.status(e.status || 502).json({ error: e.message });
+    res.status(e.status || 502).json({ error: e.message, code: e.code });
   }
 });
 
 api.get('/searches', async (req, res) => {
   const runs = await query(
-    `SELECT id, source, business_type, city, area, query_text, demo, result_count, created_at
-     FROM search_runs WHERE user_id = ? ORDER BY id DESC LIMIT 20`,
+    `SELECT id, source, business_type, city, area, query_text, result_count, created_at
+     FROM search_runs WHERE user_id = ? AND demo = 0 ORDER BY id DESC LIMIT 20`,
     [req.user.id]
   );
   res.json({ searches: runs });
 });
 
 api.get('/searches/:id', async (req, res) => {
-  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ?', [Number(req.params.id), req.user.id]);
+  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ? AND demo = 0', [Number(req.params.id), req.user.id]);
   if (!run) return res.status(404).json({ error: 'Saved search not found.' });
-  let placesList = [];
-  try {
-    placesList = JSON.parse(run.results_json || '[]');
-  } catch {
-    placesList = [];
-  }
+  const placesList = runPlaces(run);
   const saved = await savedMapFor(req.user.id, placesList);
   res.json({
     runId: run.id,
@@ -488,7 +505,6 @@ api.get('/searches/:id', async (req, res) => {
     city: run.city,
     area: run.area,
     query: run.query_text,
-    demo: Boolean(run.demo),
     next: run.next_token || null,
     places: placesList,
     saved,
@@ -509,15 +525,10 @@ api.delete('/searches/:id', async (req, res) => {
 api.post('/searches/:id/enrich', async (req, res) => {
   const uid = req.user.id;
   const runId = Number(req.params.id);
-  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ?', [runId, uid]);
+  const run = await queryOne('SELECT * FROM search_runs WHERE id = ? AND user_id = ? AND demo = 0', [runId, uid]);
   if (!run) return res.status(404).json({ error: 'Saved search not found.' });
 
-  let placesList = [];
-  try {
-    placesList = JSON.parse(run.results_json || '[]');
-  } catch {
-    placesList = [];
-  }
+  const placesList = runPlaces(run);
 
   const hunterKey = req.user._keys?.hunter || config.hunterApiKey;
   const hunterIsPlatform = !req.user._keys?.hunter && Boolean(config.hunterApiKey);
@@ -566,14 +577,17 @@ api.get('/details', async (req, res) => {
     }
     res.json({ places: await places.details(ids) });
   } catch (e) {
-    res.status(e.status || 502).json({ error: e.message });
+    res.status(e.status || 502).json({ error: e.message, code: e.code });
   }
 });
 
 // ---------- leads ----------
 const LEAD_FIELDS = ['label', 'contact_name', 'phone', 'email', 'city', 'area', 'business_type', 'designation', 'external_url', 'listings', 'personal_line', 'notes', 'source'];
 
-function filters(req) {
+/** Start of today in the tenant's own timezone, as a UTC timestamp. */
+const startOfToday = (tz) => zonedToUtc(localNow(tz).date, '00:00', tz).toISOString();
+
+async function filters(req) {
   const where = ['user_id = ?'];
   const args = [req.user.id];
   const rawLeadId = q(req, 'lead_id').replace(/^ld/i, '').trim();
@@ -589,7 +603,12 @@ function filters(req) {
     args.push(q(req, 'source_type'));
   }
   const lc = q(req, 'last_contacted');
-  if (lc === 'never') {
+  if (lc === 'day') {
+    where.push('last_contacted_at >= ?');
+    args.push(startOfToday((await loadSettings(req.user.id)).timezone));
+  } else if (lc === 'ever') {
+    where.push("last_contacted_at <> ''");
+  } else if (lc === 'never') {
     where.push("(last_contacted_at IS NULL OR last_contacted_at = '')");
   } else if (lc === 'today') {
     where.push('last_contacted_at >= ?');
@@ -685,7 +704,7 @@ api.get('/leads', async (req, res) => {
     }
     order = "(next_followup_at = '') ASC, next_followup_at ASC, last_contacted_at ASC";
   } else {
-    ({ where, args } = filters(req));
+    ({ where, args } = await filters(req));
     order = SORT_MAP[req.query.sort] || 'updated_at DESC';
   }
   const w = 'WHERE ' + where.join(' AND ');
@@ -872,7 +891,7 @@ api.post('/leads/:id/enrich', async (req, res) => {
   let targetUrl = str(req.body?.url, 500) || lead.external_url;
   if (!targetUrl && lead.source_type === 'google' && lead.place_id) {
     const places = new Places(req.user._keys?.places || config.placesApiKey);
-    if (!places.demo) {
+    if (places.hasKey) {
       const det = await places.details([lead.place_id]).catch(() => ({}));
       targetUrl = det[lead.place_id]?.website || '';
     }
@@ -1067,7 +1086,7 @@ api.post('/leads/:id/contact', async (req, res) => {
   const uid = req.user.id;
   const id = Number(req.params.id);
   const channel = req.body?.channel === 'email' ? 'email' : 'whatsapp';
-  const tpl = await queryOne('SELECT name FROM templates WHERE id = ? AND user_id = ?', [Number(req.body?.template_id), uid]);
+  const tpl = await queryOne('SELECT name FROM templates WHERE id = ? AND user_id = ?', [Number(req.body?.template_id) || 0, uid]);
   await execute(
     `UPDATE leads SET last_contacted_at = ?, updated_at = ?,
      status = CASE WHEN status = 'New' THEN 'Messaged' ELSE status END WHERE id = ? AND user_id = ?`,
@@ -1240,7 +1259,7 @@ api.delete('/templates/:id', async (req, res) => {
 
 // ---------- CSV export ----------
 api.get('/export.csv', async (req, res) => {
-  const { where, args } = filters(req);
+  const { where, args } = await filters(req);
   const rows = await query(`SELECT * FROM leads WHERE ${where.join(' AND ')} ORDER BY id`, args);
   const cols = ['label', 'contact_name', 'designation', 'phone', 'email', 'city', 'area', 'business_type', 'source_type', 'status', 'listings',
     'personal_line', 'notes', 'source', 'external_url', 'score', 'flags', 'email_status', 'last_contacted_at', 'replied_at', 'created_at', 'place_id', 'google_maps_link'];

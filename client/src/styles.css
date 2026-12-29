@@ -907,6 +907,15 @@ code { background: #eef1f6; padding: 1px 5px; border-radius: 4px; font-size: 12.
 .kpi-ico.amber { background: #fef3c7; color: #d97706; }
 .kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink); }
 .kpi-title { font-size: 12.5px; color: var(--muted); font-weight: 500; margin-bottom: 2px; }
+.kpi-click { position: relative; transition: border-color .15s, box-shadow .15s; }
+.kpi-click:hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(37, 99, 235, .14); }
+.kpi-main-link { display: block; text-decoration: none; }
+/* Stretch the link over the whole card, so clicking anywhere opens it. */
+.kpi-main-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.kpi-main-link:focus-visible { outline: none; }
+.kpi-click:has(.kpi-main-link:focus-visible) { outline: 2px solid #2563eb; outline-offset: 2px; }
+.kpi-sub-link { position: relative; z-index: 1; color: #2563eb; font-weight: 600; text-decoration: none; }
+.kpi-sub-link:hover { text-decoration: underline; }
 .kpi-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .delta-pill { background: #dcfce7; color: #15803d; font-weight: 600; padding: 1px 7px; border-radius: 99px; font-size: 11.5px; }
 
@@ -3199,3 +3208,7 @@ code { background: #eef1f6; padding: 1px 5px; border-radius: 4px; font-size: 12.
 .lp-draft { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; font-size: 14.5px; }
 .lp-fill { background: #fef08a; color: #713f12; padding: 0 3px; border-radius: 3px; }
 .lp-legal-more { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 28px !important; }
+
+.site-link { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; font-size: 12px; font-weight: 500; }
+.site-link > svg { flex: none; }
+.site-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

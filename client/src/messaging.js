@@ -35,6 +35,17 @@ export function mailLink(email, subject, body) {
 
 export const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
+export function hostOf(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+const LISTING_HOSTS = /(^|\.)(google\.[a-z.]+|goo\.gl|indiamart\.com|tradeindia\.com|linkedin\.com|justdial\.com|sulekha\.com|apollo\.io)$/i;
+/** The URL if it is a business's own site, '' for Maps and directory links. */
+export const ownWebsite = (u) => (safeUrl(u) && !LISTING_HOSTS.test(hostOf(u)) ? u : '');
+
+/** Directory listings don't say whether the business has its own website. */
+export const websiteUnknownFor = (source) => ['indiamart', 'tradeindia', 'linkedin', 'justdial', 'sulekha'].includes(source);
+
 export function fmtDate(iso, withYear = false) {
   if (!iso) return '';
   const d = new Date(iso);

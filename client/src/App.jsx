@@ -289,7 +289,7 @@ export default function App() {
           </div>
           {me.demo && (
             <div className="demo">
-              Demo mode active: <a href="#/settings?tab=keys">add your Google Maps, Serper, or Apollo API keys in Settings</a> for live results.
+              Lead search is off: <a href="#/settings?tab=keys">add your Google Maps, Serper, or Apollo API keys in Settings</a> to find real leads.
             </div>
           )}
           <main>{page}</main>

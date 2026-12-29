@@ -288,22 +288,22 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="kpi-card t-blue">
+        <div className="kpi-card t-blue kpi-click">
           <div className="kpi-head">
             <div className="kpi-left">
               <div className="kpi-ico blue">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
               </div>
               <div>
-                <div className="kpi-title">Messaged</div>
-                <div className="kpi-val">{data ? messaged.toLocaleString() : '—'}</div>
+                <a className="kpi-title kpi-main-link" href="#/leads?last_contacted=day&sort=contacted_desc">Messaged Today</a>
+                <div className="kpi-val">{data ? Number(s.messaged_today || 0).toLocaleString() : '—'}</div>
               </div>
             </div>
-            <Sparkline id="msg" values={trend.slice(-10).map((t) => t.leads)} color="#2563eb" />
           </div>
           <div className="kpi-foot">
-            <span className="delta-pill">{pct(messaged)}%</span>
-            <span>of total leads</span>
+            <a className="kpi-sub-link" href="#/leads?last_contacted=ever&sort=contacted_desc">
+              View all {Number(s.messaged_ever || 0).toLocaleString()} messaged leads →
+            </a>
           </div>
         </div>
 

@@ -2,8 +2,8 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { api, qs } from '../api.js';
 import { AppCtx } from '../ctx.js';
 import { go } from '../router.js';
-import { fmtDate, safeUrl, waLink, waNumber } from '../messaging.js';
-import { Attribution, SearchSelect } from '../shared.jsx';
+import { fmtDate, safeUrl, waLink, waNumber, websiteUnknownFor } from '../messaging.js';
+import { Attribution, SearchSelect, WebsiteInfo } from '../shared.jsx';
 
 const SOURCE_LIST = [
   { id: 'google', label: 'Google Maps' },
@@ -20,7 +20,7 @@ function scorePlace(p) {
   let score = 0;
   if (p.phone || p.phoneIntl) { score += 25; flags.push('has_phone'); }
   if (p.email) { score += 25; flags.push('has_email'); }
-  if (p.website) score += 10; else flags.push('no_website');
+  if (p.website) score += 10; else if (!websiteUnknownFor(p.sourceType)) flags.push('no_website');
   if (p.rating != null) { if (p.rating >= 4) score += 10; else flags.push('low_rating'); }
   if (p.reviews != null) { if (p.reviews >= 100) score += 15; else if (p.reviews >= 20) score += 10; else flags.push('few_reviews'); }
   if (p.status && !['OPERATIONAL', ''].includes(p.status)) { flags.push('closed'); score = Math.max(0, score - 50); }
@@ -58,6 +58,7 @@ export default function Search({ query }) {
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
+  const [needsKey, setNeedsKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [labels, setLabels] = useState({});
   const [saving, setSaving] = useState({});
@@ -80,6 +81,7 @@ export default function Search({ query }) {
   const loadSavedRun = useCallback((runId) => {
     setLoading(true);
     setError('');
+    setNeedsKey(false);
     api.get(`/searches/${runId}`)
       .then((r) => {
         setResult(r);
@@ -109,6 +111,7 @@ export default function Search({ query }) {
       setForm({ source: activeSource, type: query.type, city: query.city, area: query.area || '' });
       setLoading(true);
       setError('');
+      setNeedsKey(false);
       api.get('/search' + qs({ source: activeSource, type: query.type, city: query.city, area: query.area, token: query.token }))
         .then((r) => {
           setResult(r);
@@ -120,7 +123,7 @@ export default function Search({ query }) {
             window.history.replaceState(null, '', '#/search' + qs({ run: r.runId }));
           }
         })
-        .catch((e) => { setError(e.message); setResult(null); })
+        .catch((e) => { setError(e.message); setNeedsKey(e.code === 'missing_key'); setResult(null); })
         .finally(() => setLoading(false));
       return;
     }
@@ -227,7 +230,7 @@ export default function Search({ query }) {
 
   const exportResultsCsv = () => {
     if (!result?.places?.length) return;
-    const cols = ['name', 'address', 'rating', 'reviews', 'phone', 'email', 'website'];
+    const cols = ['name', 'address', 'rating', 'reviews', 'phone', 'email', 'website', 'externalUrl'];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [cols.join(','), ...result.places.map((p) => cols.map((c) => esc(p[c])).join(','))];
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -389,7 +392,7 @@ const SOURCE_DOTS = {
         </div>
       </div>
 
-      {error && <div className="flash err">{error}</div>}
+      {error && <div className="flash err">{error}{needsKey && <> <a href="#/settings?tab=keys">Open Settings →</a></>}</div>}
       {enrichMsg && <div className="flash">{enrichMsg}</div>}
 
       {result && !error && (
@@ -401,9 +404,6 @@ const SOURCE_DOTS = {
               </strong>
               <div className="muted small">
                 {result.createdAt ? `Fetched on ${fmtDate(result.createdAt)}` : ''}
-                {result.demo && (
-                  <> · Sample demo data — <a href="#/settings?tab=keys">add your API key in Settings</a> for live results.</>
-                )}
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -428,7 +428,13 @@ const SOURCE_DOTS = {
           </div>
 
           {result.places.length === 0 ? (
-            <div className="card"><p className="muted" style={{ margin: 0 }}>No results found. Try a broader business type or city.</p></div>
+            <div className="card"><p className="muted" style={{ margin: 0 }}>No results found. Try a broader business type or city.</p>
+              {result.next && (
+                <button type="button" className="btn small" style={{ marginTop: 10 }} onClick={() => go('/search', { source: resultSource, type: resultType, city: resultCity, area: resultArea, token: result.next, t: Date.now() })}>
+                  Check the next page →
+                </button>
+              )}
+            </div>
           ) : (
             <>
               <div className="chip-row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
@@ -492,7 +498,9 @@ const SOURCE_DOTS = {
                   <tbody>
                     {visiblePlaces.map(({ p, score, flags }, idx) => {
                       const savedId = result.saved[p.id];
-                      const link = safeUrl(p.externalUrl || p.mapsUrl || p.website);
+                      const site = safeUrl(p.website);
+                      const listing = safeUrl(p.externalUrl || p.mapsUrl);
+                      const missingSite = websiteUnknownFor(resultSource) ? 'Website not listed' : 'No website';
                       const waNum = waNumber(p.phoneIntl || p.phone);
                       const waHref = waLink(p.phoneIntl || p.phone, '');
                       const iconPath = BIZ_ICONS[idx % BIZ_ICONS.length];
@@ -516,9 +524,9 @@ const SOURCE_DOTS = {
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                   <strong>{p.name}</strong>
                                   <ScorePill score={score} />
-                                  {flags.includes('no_website') && <span className="tag" style={{ marginLeft: 0 }}>No website</span>}
                                   {p.status && !['OPERATIONAL', ''].includes(p.status) && <span className="tag warn">{p.status.toLowerCase().replace(/_/g, ' ')}</span>}
                                 </div>
+                                <WebsiteInfo url={site} missing={missingSite} />
                                 <div className="muted small" style={{ maxWidth: 320 }}>{p.address}</div>
                               </div>
                             </div>
@@ -549,7 +557,11 @@ const SOURCE_DOTS = {
                               : <span className="muted">{p.website ? 'Not scanned' : '—'}</span>}
                           </td>
                           <td className="small nowrap">
-                            {link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow">Open ↗</a> : <span className="muted">—</span>}
+                            {site && <div><a href={site} target="_blank" rel="noopener noreferrer nofollow">Website ↗</a></div>}
+                            {listing && listing !== site && (
+                              <div><a className="muted" href={listing} target="_blank" rel="noopener noreferrer nofollow">{resultSource === 'google' ? 'Maps' : resultSource === 'linkedin' || resultSource === 'apollo' ? 'Profile' : 'Listing'} ↗</a></div>
+                            )}
+                            {!site && !listing && <span className="muted">—</span>}
                           </td>
                           <td>
                             {savedId ? (

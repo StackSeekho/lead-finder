@@ -2,9 +2,9 @@ import { useContext, useEffect, useState } from 'react';
 import { api, qs } from '../api.js';
 import { AppCtx } from '../ctx.js';
 import { go } from '../router.js';
-import { fillTemplate, fmtDate, mailLink, waLink } from '../messaging.js';
+import { fillTemplate, fmtDate, mailLink, ownWebsite, safeUrl, waLink, websiteUnknownFor } from '../messaging.js';
 import { ScorePill } from './Search.jsx';
-import { Attribution, SourceBadge, TemplatePicker, defaultTemplate, useGoogleDetails, useTemplates } from '../shared.jsx';
+import { Attribution, SourceBadge, TemplatePicker, WebsiteInfo, defaultTemplate, useGoogleDetails, useTemplates } from '../shared.jsx';
 
 const FILTER_KEYS = [
   'per_page', 'q', 'lead_id', 'status', 'source_type', 'city', 'area',
@@ -30,6 +30,14 @@ const FILTER_LABELS = {
   date_field: 'Date Field',
   date_from: 'From',
   date_to: 'To',
+};
+
+// Readable text for filter values that are short codes.
+const VALUE_LABELS = {
+  last_contacted: {
+    day: 'Today', ever: 'All messaged', never: 'Never', today: 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', gt7d: '7+ days ago', gt30d: '30+ days ago',
+  },
+  sort: { contacted_desc: 'Last contacted: Newest', contacted_asc: 'Last contacted: Oldest' },
 };
 
 const BIZ_ICONS = [
@@ -284,6 +292,16 @@ export default function Leads({ mode, query }) {
     return 'Name not loaded';
   };
 
+  /** The lead's own website, or why we can't show one. */
+  const websiteOf = (l, g) => {
+    const url = safeUrl(g?.website) || ownWebsite(l.external_url) || (l.domain ? `https://${l.domain}` : '');
+    if (url) return { url };
+    if (websiteUnknownFor(l.source_type)) return { missing: 'Website not listed' };
+    if (l.source_type === 'manual') return { missing: 'No website added' };
+    if (l.place_id && !g) return { missing: google.state === 'loading' ? 'Checking website…' : 'Website not loaded' };
+    return { missing: 'No website' };
+  };
+
   const st = data?.stats || {};
 
   return (
@@ -382,7 +400,7 @@ export default function Leads({ mode, query }) {
           <span className="small muted" style={{ fontWeight: 600 }}>Active Filters:</span>
           {activeEntries.map((k) => (
             <span key={k} className="active-chip">
-              <span>{FILTER_LABELS[k] || k}: {activeParams[k]}</span>
+              <span>{FILTER_LABELS[k] || k}: {VALUE_LABELS[k]?.[activeParams[k]] || activeParams[k]}</span>
               <button type="button" onClick={() => removeFilter(k)}>×</button>
             </span>
           ))}
@@ -437,7 +455,7 @@ export default function Leads({ mode, query }) {
 
       {data && !leads.length && (
         <div className="card">
-          <p className="muted" style={{ margin: 0 }}>{isFollow ? 'Nobody is waiting for a follow-up right now.' : 'No leads match these filters.'}</p>
+          <p className="muted" style={{ margin: 0 }}>{isFollow ? 'Nobody is waiting for a follow-up right now.' : activeParams.last_contacted === 'day' ? 'No leads match yet: nobody has been messaged today.' : 'No leads match these filters.'}</p>
         </div>
       )}
 
@@ -526,6 +544,7 @@ export default function Leads({ mode, query }) {
                               {l.replied_at && <span className="tag" style={{ marginLeft: 0 }}>Replied</span>}
                               {l.email_status === 'invalid' && <span className="tag warn" style={{ marginLeft: 0 }}>Bad email</span>}
                             </div>
+                            <WebsiteInfo {...websiteOf(l, g)} />
                             {l.designation && <div className="muted small">{l.designation}</div>}
                             {(l.label || l.contact_name) && g?.name && <div className="muted small">{g.name}</div>}
                             {l.notes && <div className="small note">{l.notes.length > 70 ? l.notes.slice(0, 69) + '…' : l.notes}</div>}
@@ -799,6 +818,8 @@ export default function Leads({ mode, query }) {
                 <label>Last Contacted
                   <select value={filters.last_contacted} onChange={setF('last_contacted')}>
                     <option value="">Any time</option>
+                    <option value="day">Today</option>
+                    <option value="ever">All messaged leads</option>
                     <option value="never">Never contacted</option>
                     <option value="today">Last 24 hours</option>
                     <option value="7d">Last 7 days</option>
