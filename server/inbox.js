@@ -61,10 +61,10 @@ export async function setDelivery(userId, providerId, state, error = '') {
 
 // Sent messages from both tables plus replies, for one user.
 const ALL_MESSAGES = `
-  SELECT id, 'outreach' AS origin, lead_id, 'out' AS direction, kind AS source, body, sent_at, connection_id
+  SELECT id, 'outreach' AS origin, lead_id, 'out' AS direction, kind AS source, body, sent_at, connection_id, delivery
     FROM outreach_messages WHERE user_id = ? AND channel = 'whatsapp' AND status = 'sent'
   UNION ALL
-  SELECT id, 'inbox', lead_id, direction, source, body, sent_at, connection_id
+  SELECT id, 'inbox', lead_id, direction, source, body, sent_at, connection_id, delivery
     FROM inbox_messages WHERE user_id = ?`;
 
 /** One row per lead with WhatsApp messages, newest first. */
@@ -85,7 +85,7 @@ export async function listConversations(userId, { filter = 'all', search = '', l
           r AS (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY sent_at DESC, id DESC) AS rn FROM m),
           u AS (SELECT lead_id, SUM(read_at IS NULL) AS unread FROM inbox_messages WHERE user_id = ? AND direction = 'in' GROUP BY lead_id)
      SELECT l.id AS lead_id, l.label, l.contact_name, l.phone, l.city, l.status, l.opted_out,
-            r.direction, LEFT(r.body, 160) AS preview, r.sent_at, COALESCE(u.unread, 0) AS unread
+            r.direction, r.delivery, LEFT(r.body, 160) AS preview, r.sent_at, COALESCE(u.unread, 0) AS unread
      FROM r JOIN leads l ON l.id = r.lead_id AND l.user_id = ? LEFT JOIN u ON u.lead_id = r.lead_id
      WHERE ${where.join(' AND ')}
      ORDER BY r.sent_at DESC LIMIT ?`,

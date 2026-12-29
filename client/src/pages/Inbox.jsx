@@ -36,11 +36,19 @@ function originLabel(m) {
   return m.mode === 'cloud' ? `${kind} · Meta template` : kind;
 }
 
-function Delivery({ m }) {
+/** WhatsApp-style ticks: one = sent, two = delivered, two blue = read. */
+function Ticks({ m }) {
   if (m.direction === 'in') return null;
-  if (m.delivery === 'failed') return <span className="ibx-failed">Not delivered</span>;
-  if (m.delivery === 'read') return <span className="ibx-read">Read</span>;
-  return <span>{m.delivery === 'delivered' ? 'Delivered' : 'Sent'}</span>;
+  const failed = m.delivery === 'failed';
+  const label = { failed: 'Not delivered', read: 'Read', delivered: 'Delivered' }[m.delivery] || 'Sent';
+  const two = m.delivery === 'read' || m.delivery === 'delivered';
+  return (
+    <span className={`ibx-ticks ${m.delivery || 'sent'}`} role="img" aria-label={label} title={label}>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {failed ? <path d="M9 1.5v5.5M9 10.2v.1" /> : <path d={two ? 'M1 6.5l3.5 3.5L12 2M8.3 9.3l.7.7L16.5 2' : 'M3.5 6.5L7 10l7.5-8'} />}
+      </svg>
+    </span>
+  );
 }
 
 function Thread({ leadId, onChanged }) {
@@ -128,7 +136,8 @@ function Thread({ leadId, onChanged }) {
                 <div className="ibx-meta">
                   {origin && <span>{origin}</span>}
                   <span>{timeOf(m.sent_at)}</span>
-                  <Delivery m={m} />
+                  {m.delivery === 'failed' && <span className="ibx-failed">Not delivered</span>}
+                  <Ticks m={m} />
                 </div>
                 {m.delivery === 'failed' && m.error && <div className="ibx-failed small">{m.error}</div>}
               </div>
@@ -234,7 +243,10 @@ export default function Inbox({ query }) {
                     <span className="muted small">{dayOf(c.sent_at) === 'Today' ? timeOf(c.sent_at) : dayOf(c.sent_at)}</span>
                   </span>
                   <span className="ibx-line">
-                    <span className="ibx-clip ibx-preview">{c.direction === 'out' ? 'You: ' : ''}{c.preview}</span>
+                    <span className="ibx-preview">
+                      <Ticks m={c} />
+                      <span className="ibx-clip">{c.preview}</span>
+                    </span>
                     {unread > 0 && <span className="ibx-count" aria-label={`${unread} unread`}>{unread}</span>}
                   </span>
                 </a>

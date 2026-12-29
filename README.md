@@ -37,7 +37,8 @@ the React app. The only runtime dependency is Express.
   webhook. A reply marks the lead Replied, cancels pending messages and notifies you on
   WhatsApp. "STOP" or "unsubscribe" puts the lead on the do-not-contact list.
 - **WhatsApp inbox** (Inbox page): every WhatsApp message sent to a lead and every reply, from all
-  connected numbers, with unread counts and Sent / Delivered / Read. Answer from the page; the reply goes
+  connected numbers, with unread counts and WhatsApp-style ticks (one = sent,
+  two = delivered, two blue = read). Answer from the page; the reply goes
   out from the number the customer wrote to. On the Cloud API Meta allows typed replies only within
   24 hours of the customer's last message. Photos, voice messages and files show as a label, not the file.
   Chats with people who aren't leads are never saved.
